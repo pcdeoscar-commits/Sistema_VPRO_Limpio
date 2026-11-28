@@ -1534,6 +1534,7 @@ function renderTablaCheckoutCheckin() {
                     </button>
                     ${item.FOTO_FILE ? `<button type="button" onclick="quitarFotoCheckin(${idx})" title="Quitar foto" style="background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; padding: 6px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer;">&times;</button>` : ''}
                 </div>
+                ${item.FOTO_FILE ? `<div style="margin-top: 4px; font-size: 11px; color: #15803d; font-weight: 600; display: flex; align-items: center; gap: 4px;"><i class="ph ph-check-circle"></i> ${item.FOTO_FILE.name}</div>` : ''}
             </td>
         </tr>
     `).join('');

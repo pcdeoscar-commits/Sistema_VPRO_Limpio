@@ -1525,7 +1525,15 @@ function renderTablaCheckoutCheckin() {
                 <input type="checkbox" ${item.COTEJADO ? 'checked' : ''} onchange="actualizarCheckinCotejo(${idx}, this.checked)" style="width: 20px; height: 20px; cursor: pointer; accent-color: #16a34a;">
             </td>
             <td>
-                <input type="text" class="op-input" value="${(item.OBS_REGRESO || '').replace(/"/g, '&quot;')}" onchange="actualizarCheckinNota(${idx}, this.value)" placeholder="Buen estado / reportar daños..." style="font-size: 12.5px; padding: 6px 8px;">
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    <input type="text" class="op-input" value="${(item.OBS_REGRESO || '').replace(/"/g, '&quot;')}" onchange="actualizarCheckinNota(${idx}, this.value)" placeholder="Buen estado / reportar daños..." style="flex: 1; font-size: 12.5px; padding: 6px 8px;">
+                    <input type="file" id="checkin-foto-input-${idx}" accept="image/jpeg,image/png,image/webp" capture="environment" style="display: none;" onchange="adjuntarFotoCheckin(${idx}, this)">
+                    <button type="button" onclick="document.getElementById('checkin-foto-input-${idx}').click()" title="${item.FOTO_FILE ? item.FOTO_FILE.name : 'Adjuntar foto de daño'}"
+                            style="background: ${item.FOTO_FILE ? '#dcfce7' : '#f1f5f9'}; color: ${item.FOTO_FILE ? '#15803d' : '#475569'}; border: 1px solid ${item.FOTO_FILE ? '#86efac' : '#cbd5e1'}; padding: 6px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;">
+                        <i class="ph ph-camera"></i>${item.FOTO_FILE ? ' Foto' : ''}
+                    </button>
+                    ${item.FOTO_FILE ? `<button type="button" onclick="quitarFotoCheckin(${idx})" title="Quitar foto" style="background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; padding: 6px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer;">&times;</button>` : ''}
+                </div>
             </td>
         </tr>
     `).join('');
@@ -1540,6 +1548,21 @@ function actualizarCheckinCotejo(idx, checked) {
 function actualizarCheckinNota(idx, valor) {
     if (itemsCheckoutCheckin[idx]) {
         itemsCheckoutCheckin[idx].OBS_REGRESO = valor;
+    }
+}
+
+function adjuntarFotoCheckin(idx, input) {
+    const file = input?.files?.[0];
+    if (itemsCheckoutCheckin[idx] && file) {
+        itemsCheckoutCheckin[idx].FOTO_FILE = file;
+        renderTablaCheckoutCheckin();
+    }
+}
+
+function quitarFotoCheckin(idx) {
+    if (itemsCheckoutCheckin[idx]) {
+        delete itemsCheckoutCheckin[idx].FOTO_FILE;
+        renderTablaCheckoutCheckin();
     }
 }
 
@@ -1644,10 +1667,35 @@ async function finalizarCheckinCheckout() {
         });
 
         if (res.ok) {
+            const respData = await res.json().catch(() => ({}));
+            const ticketsDanos = respData.tickets_danos || {};
+            const folioEv = respData.folio_vpro || String(idEvento);
+            const itemsConFoto = itemsCheckoutCheckin.filter(it => it.FOTO_FILE);
+            let fotosSubidas = 0;
+
+            for (const it of itemsConFoto) {
+                const codUpper = String(it.ID || '').trim().toUpperCase();
+                if (!codUpper) continue;
+                try {
+                    const fd = new FormData();
+                    fd.append('codigo_equipo', codUpper);
+                    fd.append('folio_vpro', ticketsDanos[codUpper] || folioEv);
+                    fd.append('file', it.FOTO_FILE);
+                    const resF = await fetch(`${API_URL}/api/inventario/subir-evidencia`, {
+                        method: 'POST',
+                        body: fd
+                    });
+                    if (resF.ok) fotosSubidas++;
+                } catch (errF) {
+                    console.warn("Error subiendo foto de check-in:", errF);
+                }
+            }
+
+            const msgExtraFoto = fotosSubidas > 0 ? `\n📸 Se adjuntaron ${fotosSubidas} fotografía(s) de evidencia.` : '';
             if (tienePendientesInc) {
-                alert("🔒 ¡Retorno de hardware registrado en bodega! Como las incidencias quedaron pendientes de redactar, el sistema notificará al personal convocado para que capture su bitácora operativa.");
+                alert(`🔒 ¡Retorno de hardware registrado en bodega! Como las incidencias quedaron pendientes de redactar, el sistema notificará al personal convocado para que capture su bitácora operativa.${msgExtraFoto}`);
             } else {
-                alert("🔒 ¡Check-in y retorno de hardware registrado con éxito! La OP ha quedado LIBERADA.");
+                alert(`🔒 ¡Check-in y retorno de hardware registrado con éxito! La OP ha quedado LIBERADA.${msgExtraFoto}`);
             }
             await cargarStatusCheckoutActual();
             cargarBadges();

@@ -711,6 +711,7 @@ def registrar_retorno_checkin(payload: dict):
                     WHERE id_detalle = :id_d
                 """), {"cot": valor_cotejo, "not_r": str(item.get("OBS_REGRESO", "")), "id_d": int(item["id_detalle"])})
         
+        tickets_danos = {}
         with engine_inventario.begin() as conn_inv:
             for item in items:
                 cod_eq = str(item["ID"]).strip()
@@ -753,6 +754,7 @@ def registrar_retorno_checkin(payload: dict):
 
                     if es_danado:
                         ticket_ruta = f"REP-RUT-{int(time.time())}-{cod_eq.upper()[:4]}"
+                        tickets_danos[cod_eq.upper()] = ticket_ruta
                         conn_inv.execute(text("""
                             INSERT INTO public.reparaciones 
                                 (num_d_servicio, equipo_n_reparacion, reportante, descripcion_del_dano, estado_actual, costo_d_reparacion, fecha_d_reporte, area_q_pertenece, folio_vpro) 
@@ -796,7 +798,7 @@ def registrar_retorno_checkin(payload: dict):
                 except Exception as ex_p:
                     print(f"⚠️ Alerta al procesar culpa del proveedor: {ex_p}")
 
-        return {"status": "SUCCESS"}
+        return {"status": "SUCCESS", "folio_vpro": folio_vpro_real, "tickets_danos": tickets_danos}
     except Exception as e: 
         raise HTTPException(status_code=500, detail=str(e))
 

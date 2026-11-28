@@ -503,6 +503,7 @@ def registrar_receta_tratamiento_medico(log: dict):
 
 
         emp_id = str(log.get("id_empleado", "000")).strip()
+        ticket_generado = None
 
 
 
@@ -557,6 +558,7 @@ def registrar_receta_tratamiento_medico(log: dict):
 
 
                 ticket_id = f"REP-INT-{int(time.time())}"
+                ticket_generado = ticket_id
 
                 reportante_nombre = ""
                 try:
@@ -603,7 +605,7 @@ def registrar_receta_tratamiento_medico(log: dict):
 
 
 
-        return {"status": "SUCCESS"}
+        return {"status": "SUCCESS", "ticket": ticket_generado, "folio_vpro": fol_vpro}
 
 
     except Exception as e:
@@ -904,6 +906,34 @@ def obtener_ultimo_id_alterno_empleado(id_empleado: str):
 
 
 
+def _sanitizar_token_evidencia(valor: str) -> str:
+    return str(valor or "").replace("/", "_").replace("\\", "_").replace(" ", "_").strip().upper()
+
+
+def _buscar_archivo_evidencia(folio_vpro: str, codigo_equipo: str, ticket: str = "") -> str | None:
+    cod_safe = _sanitizar_token_evidencia(codigo_equipo)
+    if not cod_safe or not os.path.exists(DIR_EVIDENCIAS_REAL):
+        return None
+    exts = [".jpg", ".jpeg", ".png", ".webp", ".JPG", ".JPEG", ".PNG", ".WEBP"]
+    candidatos = []
+    if ticket:
+        tick_safe = _sanitizar_token_evidencia(ticket)
+        if tick_safe:
+            for ext in exts:
+                candidatos.append(os.path.join(DIR_EVIDENCIAS_REAL, f"Evidencia_{tick_safe}_{cod_safe}{ext}"))
+    if folio_vpro:
+        fol_safe = _sanitizar_token_evidencia(folio_vpro)
+        if fol_safe:
+            for ext in exts:
+                candidatos.append(os.path.join(DIR_EVIDENCIAS_REAL, f"Evidencia_{fol_safe}_{cod_safe}{ext}"))
+    for ext in exts:
+        candidatos.append(os.path.join(DIR_EVIDENCIAS_REAL, f"{cod_safe}{ext}"))
+    for ruta in candidatos:
+        if os.path.exists(ruta):
+            return ruta
+    return None
+
+
 @router.post("/api/inventario/subir-evidencia")
 
 
@@ -916,16 +946,20 @@ def subir_evidencia_falla(codigo_equipo: str = Form(...), folio_vpro: str = Form
     try:
 
 
-        cod_safe = codigo_equipo.replace("/", "_").replace("\\", "_").replace(" ", "_").strip().upper()
+        os.makedirs(DIR_EVIDENCIAS_REAL, exist_ok=True)
 
 
-        fol_safe = folio_vpro.replace("/", "_").replace("\\", "_").replace(" ", "_").strip().upper()
+        cod_safe = _sanitizar_token_evidencia(codigo_equipo)
 
 
-        
+        fol_safe = _sanitizar_token_evidencia(folio_vpro)
 
 
-        filename = f"Evidencia_{fol_safe}_{cod_safe}.jpg"
+        _, ext_orig = os.path.splitext(str(file.filename or ""))
+        ext = ext_orig.lower() if ext_orig.lower() in {".jpg", ".jpeg", ".png", ".webp"} else ".jpg"
+
+
+        filename = f"Evidencia_{fol_safe}_{cod_safe}{ext}"
 
 
         filepath = os.path.join(DIR_EVIDENCIAS_REAL, filename)
@@ -943,7 +977,7 @@ def subir_evidencia_falla(codigo_equipo: str = Form(...), folio_vpro: str = Form
             
 
 
-        return {"status": "SUCCESS"}
+        return {"status": "SUCCESS", "filename": filename}
 
 
     except Exception as e: 
@@ -958,7 +992,7 @@ def subir_evidencia_falla(codigo_equipo: str = Form(...), folio_vpro: str = Form
 @router.get("/api/inventario/evidencia/{folio_vpro}/{codigo_equipo}")
 
 
-def obtener_evidencia_falla(folio_vpro: str, codigo_equipo: str):
+def obtener_evidencia_falla(folio_vpro: str, codigo_equipo: str, ticket: str = ""):
 
 
     """Descarga la evidencia fotográfica de daño de un equipo."""
@@ -967,43 +1001,7 @@ def obtener_evidencia_falla(folio_vpro: str, codigo_equipo: str):
     try:
 
 
-        cod_safe = codigo_equipo.replace("/", "_").replace("\\", "_").strip().upper()
-
-
-        fol_safe = folio_vpro.replace("/", "_").replace("\\", "_").strip().upper()
-
-
-        filename_evidencia = f"Evidencia_{fol_safe}_{cod_safe}.jpg"
-
-
-        filepath_evidencia = os.path.join(DIR_EVIDENCIAS_REAL, filename_evidencia)
-
-
-        
-
-
-        filepath_generico = None
-
-
-        for ext in ['.jpg', '.png', '.jpeg', '.JPG', '.PNG', '.JPEG']:
-
-
-            p_prueba = os.path.join(DIR_EVIDENCIAS_REAL, f"{cod_safe}{ext}")
-
-
-            if os.path.exists(p_prueba):
-
-
-                filepath_generico = p_prueba
-
-
-                break
-
-
-        
-
-
-        target_path = filepath_evidencia if os.path.exists(filepath_evidencia) else filepath_generico
+        target_path = _buscar_archivo_evidencia(folio_vpro, codigo_equipo, ticket=ticket)
 
 
         if target_path and os.path.exists(target_path):
@@ -1015,7 +1013,11 @@ def obtener_evidencia_falla(folio_vpro: str, codigo_equipo: str):
                 encoded = base64.b64encode(f.read()).decode("utf-8")
 
 
-            return {"status": "SUCCESS", "imagen_b64": f"data:image/jpeg;base64,{encoded}"}
+            ext_lower = os.path.splitext(target_path)[1].lower()
+            mime = "image/png" if ext_lower == ".png" else ("image/webp" if ext_lower == ".webp" else "image/jpeg")
+
+
+            return {"status": "SUCCESS", "imagen_b64": f"data:{mime};base64,{encoded}"}
 
 
         return {"status": "NOT_FOUND"}
@@ -1592,6 +1594,7 @@ def obtener_tablero_kanban_mantenimiento():
 
 
             t["etapa"] = etapa
+            t["tiene_evidencia"] = bool(_buscar_archivo_evidencia(t.get("folio"), t.get("id_equipo"), num))
 
 
 

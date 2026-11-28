@@ -276,6 +276,14 @@ function generarTarjetaKanbanHTML(t) {
                 </span>
             </div>
 
+            ${t.tiene_evidencia ? `
+            <div style="margin-top: 8px;">
+                <button type="button" onclick="verEvidenciaFotoDano('${escaparHTMLSeguro(t.folio || '')}', '${codEquipo}', '${numServicio}')"
+                        style="width: 100%; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; padding: 5px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px;">
+                    <i class="ph ph-image"></i> Ver Foto de Evidencia
+                </button>
+            </div>` : ''}
+
             <!-- Botones de Acción de Etapa -->
             ${botonesAccion}
 
@@ -1082,6 +1090,89 @@ document.addEventListener("click", function(e) {
     }
 });
 
+function alSeleccionarFotoReporteDirecto(input) {
+    const file = input?.files?.[0];
+    const lbl = document.getElementById("danos-foto-nombre");
+    const btnQuitar = document.getElementById("btn-limpiar-foto-directo");
+    const wrap = document.getElementById("danos-foto-preview-wrap");
+    const img = document.getElementById("danos-foto-preview-img");
+
+    if (!file) {
+        limpiarFotoReporteDirecto();
+        return;
+    }
+
+    if (lbl) {
+        const mb = (file.size / (1024 * 1024)).toFixed(2);
+        lbl.innerText = `${file.name} (${mb} MB)`;
+        lbl.style.color = "#0f172a";
+        lbl.style.fontWeight = "600";
+    }
+    if (btnQuitar) btnQuitar.style.display = "inline-block";
+
+    if (wrap && img) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            img.src = e.target.result;
+            wrap.style.display = "block";
+        };
+        reader.readAsDataURL(file);
+    }
+}
+
+function limpiarFotoReporteDirecto() {
+    const input = document.getElementById("danos-foto-evidencia");
+    const lbl = document.getElementById("danos-foto-nombre");
+    const btnQuitar = document.getElementById("btn-limpiar-foto-directo");
+    const wrap = document.getElementById("danos-foto-preview-wrap");
+    const img = document.getElementById("danos-foto-preview-img");
+
+    if (input) input.value = "";
+    if (lbl) {
+        lbl.innerText = "Ninguna foto seleccionada (JPG, PNG, WEBP)";
+        lbl.style.color = "#64748b";
+        lbl.style.fontWeight = "400";
+    }
+    if (btnQuitar) btnQuitar.style.display = "none";
+    if (wrap) wrap.style.display = "none";
+    if (img) img.src = "";
+}
+
+async function verEvidenciaFotoDano(folioVpro, codigoEquipo, numServicio = "") {
+    try {
+        const folSeg = encodeURIComponent(folioVpro || numServicio || "MANTENIMIENTO_DIRECTO");
+        const codSeg = encodeURIComponent(codigoEquipo || "");
+        const tickSeg = encodeURIComponent(numServicio || "");
+        const res = await fetch(`${API_URL}/api/inventario/evidencia/${folSeg}/${codSeg}?ticket=${tickSeg}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        if (data.status === "SUCCESS" && data.imagen_b64) {
+            const modal = document.getElementById("modal-visor-foto-evidencia");
+            const img = document.getElementById("visor-foto-img");
+            const vid = document.getElementById("visor-video-player");
+            const tit = document.getElementById("visor-foto-titulo");
+            const btnAbrir = document.getElementById("visor-foto-btn-abrir");
+
+            if (vid) {
+                vid.pause();
+                vid.style.display = "none";
+            }
+            if (img) {
+                img.src = data.imagen_b64;
+                img.style.display = "block";
+            }
+            if (tit) tit.innerText = `📸 Evidencia de Daño — ${codigoEquipo}${numServicio ? ` (${numServicio})` : ''}`;
+            if (btnAbrir) btnAbrir.href = data.imagen_b64;
+            if (modal) modal.style.display = "flex";
+        } else {
+            alert("No se encontró una fotografía de evidencia adjunta para este ticket.");
+        }
+    } catch (e) {
+        alert(`No se pudo cargar la foto de evidencia: ${e.message}`);
+    }
+}
+
 async function guardarReporteDirectoDanado() {
     let selEq = document.getElementById("danos-sel-equipo-directo")?.value;
     const txtInput = document.getElementById("input-danos-equipo-directo")?.value?.trim() || "";
@@ -1138,9 +1229,35 @@ async function guardarReporteDirectoDanado() {
         });
 
         if (res.ok) {
-            alert(`✅ Ticket de taller registrado con éxito para el equipo ${codPuro}.`);
+            const respData = await res.json().catch(() => ({}));
+            const fotoFile = document.getElementById("danos-foto-evidencia")?.files?.[0];
+            let msgFoto = "";
+
+            if (fotoFile) {
+                try {
+                    const formData = new FormData();
+                    formData.append("codigo_equipo", codPuro);
+                    formData.append("folio_vpro", respData.ticket || respData.folio_vpro || "MANTENIMIENTO_DIRECTO");
+                    formData.append("file", fotoFile);
+
+                    const resFoto = await fetch(`${API_URL}/api/inventario/subir-evidencia`, {
+                        method: "POST",
+                        body: formData
+                    });
+                    if (resFoto.ok) {
+                        msgFoto = "\n📸 Fotografía de evidencia adjuntada correctamente.";
+                    } else {
+                        msgFoto = "\n⚠️ El ticket se registró, pero no se pudo subir la fotografía.";
+                    }
+                } catch (errFoto) {
+                    msgFoto = `\n⚠️ El ticket se registró, pero falló la subida de foto: ${errFoto.message}`;
+                }
+            }
+
+            alert(`✅ Ticket de taller registrado con éxito para el equipo ${codPuro}.${msgFoto}`);
             alternarFormularioReporteDirecto();
             limpiarBusquedaDirecto();
+            limpiarFotoReporteDirecto();
             const txtDet = document.getElementById("danos-txt-detalle");
             if (txtDet) txtDet.value = "";
             await cargarTableroKanban();
@@ -1289,6 +1406,9 @@ async function abrirExpedienteEquipoModal(codId, nombreEquipo, numServicio) {
 
         if (numServicio && footerAcciones) {
             footerAcciones.innerHTML = `
+                <button type="button" onclick="verEvidenciaFotoDano('', '${escaparHTMLSeguro(codId)}', '${escaparHTMLSeguro(numServicio)}')" style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 8px 14px; border-radius: 6px; font-weight: 700; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <i class="ph ph-image"></i> Ver Foto de Evidencia
+                </button>
                 <button type="button" onclick="abrirModalQC('${escaparHTMLSeguro(numServicio)}', '${escaparHTMLSeguro(codId)}', 0)" style="background: #10b981; color: white; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 700; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
                     <i class="ph ph-shield-check"></i> Abrir Control de Calidad QC para este Ticket
                 </button>

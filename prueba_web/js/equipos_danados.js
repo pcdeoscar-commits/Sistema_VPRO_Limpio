@@ -280,7 +280,7 @@ function generarTarjetaKanbanHTML(t) {
             <div style="margin-top: 8px;">
                 <button type="button" onclick="verEvidenciaFotoDano('${escaparHTMLSeguro(t.folio || '')}', '${codEquipo}', '${numServicio}')"
                         style="width: 100%; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; padding: 5px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px;">
-                    <i class="ph ph-image"></i> Ver Foto de Evidencia
+                    <i class="ph ph-images"></i> Ver Evidencia (${t.total_evidencias || 1} foto${(t.total_evidencias || 1) === 1 ? '' : 's'})
                 </button>
             </div>` : ''}
 
@@ -1090,52 +1090,87 @@ document.addEventListener("click", function(e) {
     }
 });
 
+let fotosReporteDirectoArchivos = [];
+
 function alSeleccionarFotoReporteDirecto(input) {
-    const file = input?.files?.[0];
+    const files = Array.from(input?.files || []);
+    if (files.length === 0) return;
+
+    files.forEach(f => {
+        const yaExiste = fotosReporteDirectoArchivos.some(x => x.name === f.name && x.size === f.size);
+        if (!yaExiste) fotosReporteDirectoArchivos.push(f);
+    });
+    if (input) input.value = "";
+    renderizarPreviewFotosReporteDirecto();
+}
+
+function quitarFotoIndividualReporteDirecto(idx) {
+    fotosReporteDirectoArchivos.splice(idx, 1);
+    renderizarPreviewFotosReporteDirecto();
+}
+
+function renderizarPreviewFotosReporteDirecto() {
     const lbl = document.getElementById("danos-foto-nombre");
     const btnQuitar = document.getElementById("btn-limpiar-foto-directo");
     const wrap = document.getElementById("danos-foto-preview-wrap");
-    const img = document.getElementById("danos-foto-preview-img");
 
-    if (!file) {
-        limpiarFotoReporteDirecto();
+    if (fotosReporteDirectoArchivos.length === 0) {
+        if (lbl) {
+            lbl.innerText = "Ninguna foto seleccionada (JPG, PNG, WEBP)";
+            lbl.style.color = "#64748b";
+            lbl.style.fontWeight = "400";
+        }
+        if (btnQuitar) btnQuitar.style.display = "none";
+        if (wrap) {
+            wrap.style.display = "none";
+            wrap.innerHTML = "";
+        }
         return;
     }
 
     if (lbl) {
-        const mb = (file.size / (1024 * 1024)).toFixed(2);
-        lbl.innerText = `${file.name} (${mb} MB)`;
+        const totalMb = (fotosReporteDirectoArchivos.reduce((s, f) => s + f.size, 0) / (1024 * 1024)).toFixed(2);
+        lbl.innerText = `${fotosReporteDirectoArchivos.length} foto(s) seleccionada(s) (${totalMb} MB)`;
         lbl.style.color = "#0f172a";
         lbl.style.fontWeight = "600";
     }
     if (btnQuitar) btnQuitar.style.display = "inline-block";
 
-    if (wrap && img) {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            img.src = e.target.result;
-            wrap.style.display = "block";
-        };
-        reader.readAsDataURL(file);
+    if (wrap) {
+        wrap.style.display = "flex";
+        wrap.innerHTML = "";
+        fotosReporteDirectoArchivos.forEach((file, idx) => {
+            const card = document.createElement("div");
+            card.style.cssText = "position: relative; width: 92px; height: 92px; border-radius: 8px; overflow: hidden; border: 1px solid #cbd5e1; background: #0f172a; flex-shrink: 0;";
+
+            const img = document.createElement("img");
+            img.alt = file.name;
+            img.title = file.name;
+            img.style.cssText = "width: 100%; height: 100%; object-fit: cover; display: block;";
+
+            const btnDel = document.createElement("button");
+            btnDel.type = "button";
+            btnDel.innerHTML = "&times;";
+            btnDel.title = "Quitar esta foto";
+            btnDel.onclick = () => quitarFotoIndividualReporteDirecto(idx);
+            btnDel.style.cssText = "position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 50%; border: none; background: rgba(185,28,28,0.9); color: white; font-size: 13px; font-weight: 700; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center;";
+
+            card.appendChild(img);
+            card.appendChild(btnDel);
+            wrap.appendChild(card);
+
+            const reader = new FileReader();
+            reader.onload = (e) => { img.src = e.target.result; };
+            reader.readAsDataURL(file);
+        });
     }
 }
 
 function limpiarFotoReporteDirecto() {
+    fotosReporteDirectoArchivos = [];
     const input = document.getElementById("danos-foto-evidencia");
-    const lbl = document.getElementById("danos-foto-nombre");
-    const btnQuitar = document.getElementById("btn-limpiar-foto-directo");
-    const wrap = document.getElementById("danos-foto-preview-wrap");
-    const img = document.getElementById("danos-foto-preview-img");
-
     if (input) input.value = "";
-    if (lbl) {
-        lbl.innerText = "Ninguna foto seleccionada (JPG, PNG, WEBP)";
-        lbl.style.color = "#64748b";
-        lbl.style.fontWeight = "400";
-    }
-    if (btnQuitar) btnQuitar.style.display = "none";
-    if (wrap) wrap.style.display = "none";
-    if (img) img.src = "";
+    renderizarPreviewFotosReporteDirecto();
 }
 
 async function verEvidenciaFotoDano(folioVpro, codigoEquipo, numServicio = "") {
@@ -1147,23 +1182,68 @@ async function verEvidenciaFotoDano(folioVpro, codigoEquipo, numServicio = "") {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
-        if (data.status === "SUCCESS" && data.imagen_b64) {
+        const imagenes = Array.isArray(data.imagenes) && data.imagenes.length > 0
+            ? data.imagenes
+            : (data.imagen_b64 ? [data.imagen_b64] : []);
+
+        if (data.status === "SUCCESS" && imagenes.length > 0) {
             const modal = document.getElementById("modal-visor-foto-evidencia");
             const img = document.getElementById("visor-foto-img");
             const vid = document.getElementById("visor-video-player");
             const tit = document.getElementById("visor-foto-titulo");
             const btnAbrir = document.getElementById("visor-foto-btn-abrir");
 
+            const mostrarIndice = (idx) => {
+                const src = imagenes[idx] || imagenes[0];
+                if (img) {
+                    img.src = src;
+                    img.style.display = "block";
+                }
+                if (btnAbrir) btnAbrir.href = src;
+                if (tit) {
+                    const suf = imagenes.length > 1 ? ` — Foto ${idx + 1} de ${imagenes.length}` : "";
+                    tit.innerText = `📸 Evidencia de Daño — ${codigoEquipo}${numServicio ? ` (${numServicio})` : ''}${suf}`;
+                }
+            };
+
             if (vid) {
                 vid.pause();
                 vid.style.display = "none";
             }
-            if (img) {
-                img.src = data.imagen_b64;
-                img.style.display = "block";
+
+            let barraGaleria = document.getElementById("visor-galeria-danos-thumbs");
+            if (!barraGaleria && img && img.parentElement && img.parentElement.parentElement) {
+                barraGaleria = document.createElement("div");
+                barraGaleria.id = "visor-galeria-danos-thumbs";
+                barraGaleria.style.cssText = "display: none; gap: 8px; margin-top: 10px; flex-wrap: wrap; justify-content: center;";
+                img.parentElement.parentElement.appendChild(barraGaleria);
             }
-            if (tit) tit.innerText = `📸 Evidencia de Daño — ${codigoEquipo}${numServicio ? ` (${numServicio})` : ''}`;
-            if (btnAbrir) btnAbrir.href = data.imagen_b64;
+
+            if (barraGaleria) {
+                if (imagenes.length > 1) {
+                    barraGaleria.style.display = "flex";
+                    barraGaleria.innerHTML = "";
+                    imagenes.forEach((src, idx) => {
+                        const thumb = document.createElement("img");
+                        thumb.src = src;
+                        thumb.title = `Foto ${idx + 1}`;
+                        thumb.style.cssText = "width: 56px; height: 56px; object-fit: cover; border-radius: 6px; cursor: pointer; border: 2px solid rgba(255,255,255,0.4); transition: border-color 0.15s;";
+                        thumb.onclick = () => {
+                            mostrarIndice(idx);
+                            Array.from(barraGaleria.children).forEach((el, j) => {
+                                el.style.borderColor = j === idx ? "#3b82f6" : "rgba(255,255,255,0.4)";
+                            });
+                        };
+                        if (idx === 0) thumb.style.borderColor = "#3b82f6";
+                        barraGaleria.appendChild(thumb);
+                    });
+                } else {
+                    barraGaleria.style.display = "none";
+                    barraGaleria.innerHTML = "";
+                }
+            }
+
+            mostrarIndice(0);
             if (modal) modal.style.display = "flex";
         } else {
             alert("No se encontró una fotografía de evidencia adjunta para este ticket.");
@@ -1230,27 +1310,33 @@ async function guardarReporteDirectoDanado() {
 
         if (res.ok) {
             const respData = await res.json().catch(() => ({}));
-            const fotoFile = document.getElementById("danos-foto-evidencia")?.files?.[0];
+            const fotos = [...fotosReporteDirectoArchivos];
             let msgFoto = "";
 
-            if (fotoFile) {
-                try {
-                    const formData = new FormData();
-                    formData.append("codigo_equipo", codPuro);
-                    formData.append("folio_vpro", respData.ticket || respData.folio_vpro || "MANTENIMIENTO_DIRECTO");
-                    formData.append("file", fotoFile);
+            if (fotos.length > 0) {
+                let subidas = 0;
+                for (const fotoFile of fotos) {
+                    try {
+                        const formData = new FormData();
+                        formData.append("codigo_equipo", codPuro);
+                        formData.append("folio_vpro", respData.ticket || respData.folio_vpro || "MANTENIMIENTO_DIRECTO");
+                        formData.append("file", fotoFile);
 
-                    const resFoto = await fetch(`${API_URL}/api/inventario/subir-evidencia`, {
-                        method: "POST",
-                        body: formData
-                    });
-                    if (resFoto.ok) {
-                        msgFoto = "\n📸 Fotografía de evidencia adjuntada correctamente.";
-                    } else {
-                        msgFoto = "\n⚠️ El ticket se registró, pero no se pudo subir la fotografía.";
+                        const resFoto = await fetch(`${API_URL}/api/inventario/subir-evidencia`, {
+                            method: "POST",
+                            body: formData
+                        });
+                        if (resFoto.ok) subidas++;
+                    } catch (errFoto) {
+                        console.warn("Error subiendo foto de reporte directo:", errFoto);
                     }
-                } catch (errFoto) {
-                    msgFoto = `\n⚠️ El ticket se registró, pero falló la subida de foto: ${errFoto.message}`;
+                }
+                if (subidas === fotos.length) {
+                    msgFoto = `\n📸 Se adjuntaron ${subidas} fotografía(s) de evidencia correctamente.`;
+                } else if (subidas > 0) {
+                    msgFoto = `\n⚠️ Se subieron ${subidas} de ${fotos.length} fotografías.`;
+                } else {
+                    msgFoto = "\n⚠️ El ticket se registró, pero no se pudieron subir las fotografías.";
                 }
             }
 

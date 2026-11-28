@@ -910,28 +910,49 @@ def _sanitizar_token_evidencia(valor: str) -> str:
     return str(valor or "").replace("/", "_").replace("\\", "_").replace(" ", "_").strip().upper()
 
 
-def _buscar_archivo_evidencia(folio_vpro: str, codigo_equipo: str, ticket: str = "") -> str | None:
+def _buscar_archivos_evidencia(folio_vpro: str, codigo_equipo: str, ticket: str = "") -> list[str]:
     cod_safe = _sanitizar_token_evidencia(codigo_equipo)
     if not cod_safe or not os.path.exists(DIR_EVIDENCIAS_REAL):
-        return None
-    exts = [".jpg", ".jpeg", ".png", ".webp", ".JPG", ".JPEG", ".PNG", ".WEBP"]
-    candidatos = []
+        return []
+    exts_validas = {".jpg", ".jpeg", ".png", ".webp"}
+    prefijos = []
     if ticket:
         tick_safe = _sanitizar_token_evidencia(ticket)
         if tick_safe:
-            for ext in exts:
-                candidatos.append(os.path.join(DIR_EVIDENCIAS_REAL, f"Evidencia_{tick_safe}_{cod_safe}{ext}"))
+            prefijos.append(f"EVIDENCIA_{tick_safe}_{cod_safe}")
     if folio_vpro:
         fol_safe = _sanitizar_token_evidencia(folio_vpro)
         if fol_safe:
-            for ext in exts:
-                candidatos.append(os.path.join(DIR_EVIDENCIAS_REAL, f"Evidencia_{fol_safe}_{cod_safe}{ext}"))
-    for ext in exts:
-        candidatos.append(os.path.join(DIR_EVIDENCIAS_REAL, f"{cod_safe}{ext}"))
-    for ruta in candidatos:
-        if os.path.exists(ruta):
-            return ruta
-    return None
+            prefijos.append(f"EVIDENCIA_{fol_safe}_{cod_safe}")
+
+    encontrados = []
+    vistos = set()
+    try:
+        archivos_dir = sorted(os.listdir(DIR_EVIDENCIAS_REAL))
+    except Exception:
+        return []
+
+    for pref in prefijos:
+        for nombre in archivos_dir:
+            base, ext = os.path.splitext(nombre)
+            if ext.lower() not in exts_validas:
+                continue
+            base_up = base.upper()
+            if base_up == pref or base_up.startswith(f"{pref}_"):
+                ruta = os.path.join(DIR_EVIDENCIAS_REAL, nombre)
+                if ruta not in vistos:
+                    vistos.add(ruta)
+                    encontrados.append(ruta)
+
+    if not encontrados:
+        for nombre in archivos_dir:
+            base, ext = os.path.splitext(nombre)
+            if ext.lower() in exts_validas and base.upper() == cod_safe:
+                ruta = os.path.join(DIR_EVIDENCIAS_REAL, nombre)
+                if ruta not in vistos:
+                    vistos.add(ruta)
+                    encontrados.append(ruta)
+    return encontrados
 
 
 @router.post("/api/inventario/subir-evidencia")
@@ -940,7 +961,7 @@ def _buscar_archivo_evidencia(folio_vpro: str, codigo_equipo: str, ticket: str =
 def subir_evidencia_falla(codigo_equipo: str = Form(...), folio_vpro: str = Form(...), file: UploadFile = File(...)):
 
 
-    """Guarda una fotografía de evidencia de falla física de equipo."""
+    """Guarda una fotografía de evidencia de falla física de equipo (soporta múltiples fotos)."""
 
 
     try:
@@ -959,10 +980,14 @@ def subir_evidencia_falla(codigo_equipo: str = Form(...), folio_vpro: str = Form
         ext = ext_orig.lower() if ext_orig.lower() in {".jpg", ".jpeg", ".png", ".webp"} else ".jpg"
 
 
-        filename = f"Evidencia_{fol_safe}_{cod_safe}{ext}"
-
-
+        base_name = f"Evidencia_{fol_safe}_{cod_safe}"
+        filename = f"{base_name}{ext}"
         filepath = os.path.join(DIR_EVIDENCIAS_REAL, filename)
+        idx = 2
+        while os.path.exists(filepath):
+            filename = f"{base_name}_{idx}{ext}"
+            filepath = os.path.join(DIR_EVIDENCIAS_REAL, filename)
+            idx += 1
 
 
         
@@ -995,29 +1020,27 @@ def subir_evidencia_falla(codigo_equipo: str = Form(...), folio_vpro: str = Form
 def obtener_evidencia_falla(folio_vpro: str, codigo_equipo: str, ticket: str = ""):
 
 
-    """Descarga la evidencia fotográfica de daño de un equipo."""
+    """Descarga todas las evidencias fotográficas de daño de un equipo."""
 
 
     try:
 
 
-        target_path = _buscar_archivo_evidencia(folio_vpro, codigo_equipo, ticket=ticket)
+        rutas = _buscar_archivos_evidencia(folio_vpro, codigo_equipo, ticket=ticket)
 
 
-        if target_path and os.path.exists(target_path):
+        imagenes = []
+        for target_path in rutas:
+            if target_path and os.path.exists(target_path):
+                with open(target_path, "rb") as f:
+                    encoded = base64.b64encode(f.read()).decode("utf-8")
+                ext_lower = os.path.splitext(target_path)[1].lower()
+                mime = "image/png" if ext_lower == ".png" else ("image/webp" if ext_lower == ".webp" else "image/jpeg")
+                imagenes.append(f"data:{mime};base64,{encoded}")
 
 
-            with open(target_path, "rb") as f:
-
-
-                encoded = base64.b64encode(f.read()).decode("utf-8")
-
-
-            ext_lower = os.path.splitext(target_path)[1].lower()
-            mime = "image/png" if ext_lower == ".png" else ("image/webp" if ext_lower == ".webp" else "image/jpeg")
-
-
-            return {"status": "SUCCESS", "imagen_b64": f"data:{mime};base64,{encoded}"}
+        if imagenes:
+            return {"status": "SUCCESS", "imagen_b64": imagenes[0], "imagenes": imagenes, "total": len(imagenes)}
 
 
         return {"status": "NOT_FOUND"}
@@ -1594,7 +1617,9 @@ def obtener_tablero_kanban_mantenimiento():
 
 
             t["etapa"] = etapa
-            t["tiene_evidencia"] = bool(_buscar_archivo_evidencia(t.get("folio"), t.get("id_equipo"), num))
+            evidencias_encontradas = _buscar_archivos_evidencia(t.get("folio"), t.get("id_equipo"), num)
+            t["tiene_evidencia"] = len(evidencias_encontradas) > 0
+            t["total_evidencias"] = len(evidencias_encontradas)
 
 
 

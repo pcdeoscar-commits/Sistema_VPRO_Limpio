@@ -3773,15 +3773,15 @@
 
                         <div style="margin-bottom: 16px;">
 
-                            <label style="display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 6px;">📸 Fotografía de Evidencia del Daño (Opcional):</label>
+                            <label style="display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 6px;">📸 Fotografías de Evidencia del Daño (Opcional — puedes subir varias):</label>
 
-                            <input type="file" id="danos-foto-evidencia" accept="image/jpeg,image/png,image/webp" capture="environment" style="display: none;" onchange="alSeleccionarFotoReporteDirecto(this)">
+                            <input type="file" id="danos-foto-evidencia" multiple accept="image/jpeg,image/png,image/webp" style="display: none;" onchange="alSeleccionarFotoReporteDirecto(this)">
 
                             <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 10px 12px;">
 
                                 <button type="button" onclick="document.getElementById('danos-foto-evidencia').click()" style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 7px 14px; border-radius: 6px; font-weight: 700; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
 
-                                    <i class="ph ph-camera"></i> Adjuntar / Tomar Foto
+                                    <i class="ph ph-camera"></i> Adjuntar Fotos
 
                                 </button>
 
@@ -3789,17 +3789,13 @@
 
                                 <button type="button" id="btn-limpiar-foto-directo" onclick="limpiarFotoReporteDirecto()" style="display: none; background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer;">
 
-                                    &times; Quitar
+                                    &times; Quitar todas
 
                                 </button>
 
                             </div>
 
-                            <div id="danos-foto-preview-wrap" style="display: none; margin-top: 8px;">
-
-                                <img id="danos-foto-preview-img" src="" alt="Vista previa de daño" style="max-height: 140px; border-radius: 8px; border: 1px solid #cbd5e1; object-fit: contain; background: #0f172a;">
-
-                            </div>
+                            <div id="danos-foto-preview-wrap" style="display: none; margin-top: 8px; flex-wrap: wrap; gap: 8px;"></div>
 
                         </div>
 
@@ -12330,7 +12326,7 @@
 
     <script src="js/eventos_op.js?v=20261118_evidencias_chat_v1"></script>
 
-    <script src="js/equipos_danados.js?v=20261128_evidencia_foto_v1"></script>
+    <script src="js/equipos_danados.js?v=20261128_evidencia_foto_v2"></script>
 
     <script src="js/gastos.js?v=20261107_remoto_complementario_v5"></script>
 
@@ -12342,7 +12338,7 @@
 
     <script src="js/app_init.js"></script>
 
-    <script src="js/checkout.js?v=20261128_evidencia_foto_v1"></script>
+    <script src="js/checkout.js?v=20261128_evidencia_foto_v2"></script>
 
     <script src="js/incidencias.js?v=20261118_acordeon_logistica_v5"></script>
 

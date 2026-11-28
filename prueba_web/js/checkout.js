@@ -1527,14 +1527,14 @@ function renderTablaCheckoutCheckin() {
             <td>
                 <div style="display: flex; align-items: center; gap: 6px;">
                     <input type="text" class="op-input" value="${(item.OBS_REGRESO || '').replace(/"/g, '&quot;')}" onchange="actualizarCheckinNota(${idx}, this.value)" placeholder="Buen estado / reportar daños..." style="flex: 1; font-size: 12.5px; padding: 6px 8px;">
-                    <input type="file" id="checkin-foto-input-${idx}" accept="image/jpeg,image/png,image/webp" capture="environment" style="display: none;" onchange="adjuntarFotoCheckin(${idx}, this)">
-                    <button type="button" onclick="document.getElementById('checkin-foto-input-${idx}').click()" title="${item.FOTO_FILE ? item.FOTO_FILE.name : 'Adjuntar foto de daño'}"
-                            style="background: ${item.FOTO_FILE ? '#dcfce7' : '#f1f5f9'}; color: ${item.FOTO_FILE ? '#15803d' : '#475569'}; border: 1px solid ${item.FOTO_FILE ? '#86efac' : '#cbd5e1'}; padding: 6px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;">
-                        <i class="ph ph-camera"></i>${item.FOTO_FILE ? ' Foto' : ''}
+                    <input type="file" id="checkin-foto-input-${idx}" multiple accept="image/jpeg,image/png,image/webp" style="display: none;" onchange="adjuntarFotoCheckin(${idx}, this)">
+                    <button type="button" onclick="document.getElementById('checkin-foto-input-${idx}').click()" title="${(item.FOTO_FILES && item.FOTO_FILES.length) ? item.FOTO_FILES.map(f => f.name).join(', ') : 'Adjuntar fotos de daño'}"
+                            style="background: ${(item.FOTO_FILES && item.FOTO_FILES.length) ? '#dcfce7' : '#f1f5f9'}; color: ${(item.FOTO_FILES && item.FOTO_FILES.length) ? '#15803d' : '#475569'}; border: 1px solid ${(item.FOTO_FILES && item.FOTO_FILES.length) ? '#86efac' : '#cbd5e1'}; padding: 6px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;">
+                        <i class="ph ph-camera"></i>${(item.FOTO_FILES && item.FOTO_FILES.length) ? ` ${item.FOTO_FILES.length}` : ''}
                     </button>
-                    ${item.FOTO_FILE ? `<button type="button" onclick="quitarFotoCheckin(${idx})" title="Quitar foto" style="background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; padding: 6px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer;">&times;</button>` : ''}
+                    ${(item.FOTO_FILES && item.FOTO_FILES.length) ? `<button type="button" onclick="quitarFotoCheckin(${idx})" title="Quitar fotos" style="background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; padding: 6px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer;">&times;</button>` : ''}
                 </div>
-                ${item.FOTO_FILE ? `<div style="margin-top: 4px; font-size: 11px; color: #15803d; font-weight: 600; display: flex; align-items: center; gap: 4px;"><i class="ph ph-check-circle"></i> ${item.FOTO_FILE.name}</div>` : ''}
+                ${(item.FOTO_FILES && item.FOTO_FILES.length) ? `<div style="margin-top: 4px; font-size: 11px; color: #15803d; font-weight: 600; display: flex; align-items: center; gap: 4px; flex-wrap: wrap;"><i class="ph ph-check-circle"></i> ${item.FOTO_FILES.map(f => f.name).join(', ')}</div>` : ''}
             </td>
         </tr>
     `).join('');
@@ -1553,16 +1553,22 @@ function actualizarCheckinNota(idx, valor) {
 }
 
 function adjuntarFotoCheckin(idx, input) {
-    const file = input?.files?.[0];
-    if (itemsCheckoutCheckin[idx] && file) {
-        itemsCheckoutCheckin[idx].FOTO_FILE = file;
+    const files = Array.from(input?.files || []);
+    if (itemsCheckoutCheckin[idx] && files.length > 0) {
+        if (!Array.isArray(itemsCheckoutCheckin[idx].FOTO_FILES)) {
+            itemsCheckoutCheckin[idx].FOTO_FILES = [];
+        }
+        files.forEach(f => {
+            const yaExiste = itemsCheckoutCheckin[idx].FOTO_FILES.some(x => x.name === f.name && x.size === f.size);
+            if (!yaExiste) itemsCheckoutCheckin[idx].FOTO_FILES.push(f);
+        });
         renderTablaCheckoutCheckin();
     }
 }
 
 function quitarFotoCheckin(idx) {
     if (itemsCheckoutCheckin[idx]) {
-        delete itemsCheckoutCheckin[idx].FOTO_FILE;
+        delete itemsCheckoutCheckin[idx].FOTO_FILES;
         renderTablaCheckoutCheckin();
     }
 }
@@ -1671,24 +1677,26 @@ async function finalizarCheckinCheckout() {
             const respData = await res.json().catch(() => ({}));
             const ticketsDanos = respData.tickets_danos || {};
             const folioEv = respData.folio_vpro || String(idEvento);
-            const itemsConFoto = itemsCheckoutCheckin.filter(it => it.FOTO_FILE);
+            const itemsConFoto = itemsCheckoutCheckin.filter(it => Array.isArray(it.FOTO_FILES) && it.FOTO_FILES.length > 0);
             let fotosSubidas = 0;
 
             for (const it of itemsConFoto) {
                 const codUpper = String(it.ID || '').trim().toUpperCase();
                 if (!codUpper) continue;
-                try {
-                    const fd = new FormData();
-                    fd.append('codigo_equipo', codUpper);
-                    fd.append('folio_vpro', ticketsDanos[codUpper] || folioEv);
-                    fd.append('file', it.FOTO_FILE);
-                    const resF = await fetch(`${API_URL}/api/inventario/subir-evidencia`, {
-                        method: 'POST',
-                        body: fd
-                    });
-                    if (resF.ok) fotosSubidas++;
-                } catch (errF) {
-                    console.warn("Error subiendo foto de check-in:", errF);
+                for (const fotoFile of it.FOTO_FILES) {
+                    try {
+                        const fd = new FormData();
+                        fd.append('codigo_equipo', codUpper);
+                        fd.append('folio_vpro', ticketsDanos[codUpper] || folioEv);
+                        fd.append('file', fotoFile);
+                        const resF = await fetch(`${API_URL}/api/inventario/subir-evidencia`, {
+                            method: 'POST',
+                            body: fd
+                        });
+                        if (resF.ok) fotosSubidas++;
+                    } catch (errF) {
+                        console.warn("Error subiendo foto de check-in:", errF);
+                    }
                 }
             }
 

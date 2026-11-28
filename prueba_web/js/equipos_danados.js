@@ -133,7 +133,7 @@ async function cargarTableroKanban() {
         if (badgeTotal) badgeTotal.innerText = data.total_activos || 0;
         if (badgeSidebar) badgeSidebar.innerText = data.total_activos || 0;
 
-        renderizarColumnasKanban(datosKanbanCache);
+        aplicarFiltrosKanban();
 
     } catch (err) {
         console.error("Error al cargar Kanban:", err);
@@ -193,6 +193,21 @@ function generarTarjetaKanbanHTML(t) {
         : "background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;";
     const badgeTipoIcon = esPreventivo ? "🕒 PREVENTIVO" : "🔧 CORRECTIVO";
 
+    // Badge de área responsable / seguimiento
+    const deptoRaw = (t.departamento || "SISTEMAS").toUpperCase().trim();
+    let badgeAreaLabel = `🖥️ ${escaparHTMLSeguro(deptoRaw)}`;
+    let badgeAreaStyle = "background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1;";
+    if (deptoRaw.includes("ADMIN")) {
+        badgeAreaLabel = "🏢 Administración";
+        badgeAreaStyle = "background: #fef3c7; color: #92400e; border: 1px solid #fde68a;";
+    } else if (deptoRaw.includes("PRODUCTOR")) {
+        badgeAreaLabel = "🎬 Productor";
+        badgeAreaStyle = "background: #f3e8ff; color: #6b21a8; border: 1px solid #e9d5ff;";
+    } else if (deptoRaw === "SISTEMAS") {
+        badgeAreaLabel = "🖥️ Sistemas";
+        badgeAreaStyle = "background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd;";
+    }
+
     // Botones de avance de etapa
     let botonesAccion = "";
     if (etapa === "DIAGNOSTICO") {
@@ -242,13 +257,18 @@ function generarTarjetaKanbanHTML(t) {
         <div class="tarjeta-kanban-item" style="background: white; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px 14px; box-shadow: 0 2px 5px rgba(0,0,0,0.04); transition: transform 0.15s, box-shadow 0.15s;">
             
             <!-- Encabezado Tarjeta -->
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; flex-wrap: wrap; margin-bottom: 6px;">
                 <span style="font-family: monospace; font-size: 11px; font-weight: 800; color: #2563eb; background: #eff6ff; padding: 2px 6px; border-radius: 4px;">
                     #${numServicio}
                 </span>
-                <span style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; ${badgeTipoStyle}">
-                    ${badgeTipoIcon}
-                </span>
+                <div style="display: flex; gap: 4px; align-items: center; flex-wrap: wrap;">
+                    <span style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; ${badgeAreaStyle}">
+                        ${badgeAreaLabel}
+                    </span>
+                    <span style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; ${badgeTipoStyle}">
+                        ${badgeTipoIcon}
+                    </span>
+                </div>
             </div>
 
             <!-- Título del Equipo (Clic abre expediente clínico) -->
@@ -298,10 +318,17 @@ function mostrarErrorEnColumnasKanban(mensaje) {
     });
 }
 
-function filtrarKanbanEnVivo(termino) {
+function filtrarKanbanEnVivo() {
+    aplicarFiltrosKanban();
+}
+
+function aplicarFiltrosKanban() {
     if (!datosKanbanCache) return;
+    const termino = document.getElementById("buscar-kanban-filtro")?.value || "";
+    const areaSel = (document.getElementById("filtro-kanban-seguimiento")?.value || "TODAS").toUpperCase();
     const t = normalizarTextoBusqueda(termino);
-    if (!t) {
+
+    if (!t && areaSel === "TODAS") {
         renderizarColumnasKanban(datosKanbanCache);
         return;
     }
@@ -309,6 +336,13 @@ function filtrarKanbanEnVivo(termino) {
     const filtrado = {};
     for (const etapa in datosKanbanCache) {
         filtrado[etapa] = datosKanbanCache[etapa].filter(item => {
+            const depto = (item.departamento || "SISTEMAS").toUpperCase();
+            if (areaSel !== "TODAS") {
+                if (areaSel === "ADMINISTRACION" && !depto.includes("ADMIN")) return false;
+                if (areaSel === "PRODUCTOR" && !depto.includes("PRODUCTOR")) return false;
+                if (areaSel === "SISTEMAS" && depto !== "SISTEMAS") return false;
+            }
+            if (!t) return true;
             const ticket = normalizarTextoBusqueda(item.ticket);
             const equipo = normalizarTextoBusqueda(item.nombre_equipo);
             const id = normalizarTextoBusqueda(item.id_equipo);
@@ -1253,7 +1287,10 @@ async function verEvidenciaFotoDano(folioVpro, codigoEquipo, numServicio = "") {
     }
 }
 
+let enviandoReporteDirecto = false;
+
 async function guardarReporteDirectoDanado() {
+    if (enviandoReporteDirecto) return;
     let selEq = document.getElementById("danos-sel-equipo-directo")?.value;
     const txtInput = document.getElementById("input-danos-equipo-directo")?.value?.trim() || "";
 
@@ -1288,7 +1325,7 @@ async function guardarReporteDirectoDanado() {
 
     const codPuro = selEq.includes(" - ") ? selEq.split(" - ")[0].trim() : selEq.trim();
     const userId = usuarioLogueado?.id_empleado ? String(usuarioLogueado.id_empleado) : "000";
-    const userDepto = usuarioLogueado?.depto ? String(usuarioLogueado.depto).toUpperCase() : "TALLER";
+    const areaSeguimiento = (document.getElementById("danos-area-seguimiento")?.value || "SISTEMAS").toUpperCase().trim();
 
     const payload = {
         codigo_equipo: codPuro,
@@ -1298,8 +1335,17 @@ async function guardarReporteDirectoDanado() {
         descripcion: detalle,
         costo_asociado: costo,
         estado_final: estInicial,
-        departamento: userDepto
+        departamento: areaSeguimiento
     };
+
+    const btnGuardar = document.getElementById("btn-registrar-ticket-taller");
+    const textoOriginalBtn = btnGuardar ? btnGuardar.innerHTML : "";
+    enviandoReporteDirecto = true;
+    if (btnGuardar) {
+        btnGuardar.disabled = true;
+        btnGuardar.style.opacity = "0.65";
+        btnGuardar.innerHTML = `<i class="ph ph-spinner ph-spin"></i> Registrando...`;
+    }
 
     try {
         const res = await fetch(`${API_URL}/api/inventario/historial/guardar`, {
@@ -1346,6 +1392,8 @@ async function guardarReporteDirectoDanado() {
             limpiarFotoReporteDirecto();
             const txtDet = document.getElementById("danos-txt-detalle");
             if (txtDet) txtDet.value = "";
+            const selSeg = document.getElementById("danos-area-seguimiento");
+            if (selSeg) selSeg.value = "SISTEMAS";
             await cargarTableroKanban();
         } else {
             const err = await res.json();
@@ -1353,6 +1401,13 @@ async function guardarReporteDirectoDanado() {
         }
     } catch (e) {
         alert(`❌ Error de red: ${e.message}`);
+    } finally {
+        enviandoReporteDirecto = false;
+        if (btnGuardar) {
+            btnGuardar.disabled = false;
+            btnGuardar.style.opacity = "1";
+            btnGuardar.innerHTML = textoOriginalBtn;
+        }
     }
 }
 

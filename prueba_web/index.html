@@ -3647,7 +3647,14 @@
 
                         </div>
 
-                        <div style="display: flex; align-items: center; gap: 10px;">
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+
+                            <select id="filtro-kanban-seguimiento" onchange="aplicarFiltrosKanban()" style="padding: 7px 12px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 12.5px; font-weight: 600; color: #334155; background: white; outline: none; cursor: pointer;">
+                                <option value="TODAS">🌐 Todos los Seguimientos</option>
+                                <option value="SISTEMAS">🖥️ Sistemas</option>
+                                <option value="ADMINISTRACION">🏢 Administración</option>
+                                <option value="PRODUCTOR">🎬 Productor</option>
+                            </select>
 
                             <input type="text" id="buscar-kanban-filtro" oninput="filtrarKanbanEnVivo(this.value)" placeholder="🔍 Buscar ticket, equipo, reportó..." style="padding: 7px 14px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 12.5px; width: 260px; outline: none; background: white;">
 
@@ -3733,7 +3740,7 @@
 
                         </div>
 
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 14px;">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 14px;">
 
                             <div>
 
@@ -3748,6 +3755,22 @@
                                     <option value="EN_REPARACION">🔧 En Reparación Activa</option>
 
                                     <option value="CONTROL_CALIDAD">🛡️ Control de Calidad</option>
+
+                                </select>
+
+                            </div>
+
+                            <div>
+
+                                <label style="display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 4px;">👤 Seguimiento a cargo de:</label>
+
+                                <select id="danos-area-seguimiento" style="width: 100%; padding: 9px 12px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 13px; background: white; font-weight: 600;">
+
+                                    <option value="SISTEMAS" selected>🖥️ Sistemas (Cómputo / Equipo)</option>
+
+                                    <option value="ADMINISTRACION">🏢 Administración (Autos / Oficina)</option>
+
+                                    <option value="PRODUCTOR">🎬 Productor</option>
 
                                 </select>
 
@@ -3807,7 +3830,7 @@
 
                             </button>
 
-                            <button type="button" onclick="guardarReporteDirectoDanado()" style="background: #2563eb; color: white; border: none; padding: 10px 24px; border-radius: 6px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                            <button type="button" id="btn-registrar-ticket-taller" onclick="guardarReporteDirectoDanado()" style="background: #2563eb; color: white; border: none; padding: 10px 24px; border-radius: 6px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px;">
 
                                 <i class="ph ph-floppy-disk"></i> Registrar Ticket en Taller
 
@@ -12326,7 +12349,7 @@
 
     <script src="js/eventos_op.js?v=20261118_evidencias_chat_v1"></script>
 
-    <script src="js/equipos_danados.js?v=20261128_evidencia_foto_v2"></script>
+    <script src="js/equipos_danados.js?v=20261128_seguimiento_v3"></script>
 
     <script src="js/gastos.js?v=20261107_remoto_complementario_v5"></script>
 

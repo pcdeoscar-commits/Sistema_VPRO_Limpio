@@ -844,7 +844,7 @@
             </div>
         </div>
 
-        <!-- SELECTOR DE ARISTA DE CHAT: OPS VS RRHH VS AYUDA REDES VS 1-1 -->
+        <!-- SELECTOR DE ARISTA DE CHAT: OPS VS RRHH VS SOPORTE TI VS 1-1 -->
         <div class="chat-arista-selector" style="display: flex; background: #182229; padding: 6px 8px; gap: 4px; border-bottom: 1px solid #222e35;">
             <button id="btn-arista-ops" class="chat-arista-btn active" onclick="cambiarAristaChat('ops')" style="flex: 1; padding: 8px 4px; border-radius: 7px; border: none; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; transition: all 0.2s; background: #00a884; color: white; white-space: nowrap;" title="Órdenes de Producción">
                 <i class="ph ph-film-strip" style="font-size: 14px;"></i> OPs
@@ -853,8 +853,8 @@
                 <i class="ph ph-buildings" style="font-size: 14px;"></i> RRHH
                 <span id="badge-admin-no-leidos" style="display: none; background: #ef4444; color: white; border-radius: 10px; padding: 1px 5px; font-size: 9.5px; font-weight: 800;">0</span>
             </button>
-            <button id="btn-arista-soporte" class="chat-arista-btn" onclick="cambiarAristaChat('soporte')" style="flex: 1; padding: 8px 4px; border-radius: 7px; border: none; font-size: 10.5px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 3px; transition: all 0.2s; background: #111b21; color: #8696a0; white-space: nowrap;" title="Ayuda Redes, Sistemas y Soporte Técnico">
-                <i class="ph ph-laptop" style="font-size: 14px;"></i> Ayuda Redes
+            <button id="btn-arista-soporte" class="chat-arista-btn" onclick="cambiarAristaChat('soporte')" style="flex: 1; padding: 8px 4px; border-radius: 7px; border: none; font-size: 10.5px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 3px; transition: all 0.2s; background: #111b21; color: #8696a0; white-space: nowrap;" title="Soporte TI, Sistemas y Redes">
+                <i class="ph ph-laptop" style="font-size: 14px;"></i> Soporte TI
                 <span id="badge-soporte-no-leidos" style="display: none; background: #0284c7; color: white; border-radius: 10px; padding: 1px 5px; font-size: 9.5px; font-weight: 800;">0</span>
             </button>
             <button id="btn-arista-directo" class="chat-arista-btn" onclick="cambiarAristaChat('directo')" style="flex: 1; padding: 8px 4px; border-radius: 7px; border: none; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; transition: all 0.2s; background: #111b21; color: #8696a0; white-space: nowrap;" title="Mensajes Directos 1 a 1 entre Colaboradores">
@@ -959,12 +959,12 @@
 </div>
 
 <!-- Scripts -->
-<script src="js/chat_op.js?v=20261121_v5"></script>
-<script src="js/chat_admin_ui.js?v=20261121_v5"></script>
-<script src="js/chat_soporte_ui.js?v=20261121_v5"></script>
-<script src="js/chat_directo_ui.js?v=20261121_v5"></script>
+<script src="js/chat_op.js?v=20261203_v1"></script>
+<script src="js/chat_admin_ui.js?v=20261203_v1"></script>
+<script src="js/chat_soporte_ui.js?v=20261203_v1"></script>
+<script src="js/chat_directo_ui.js?v=20261203_v1"></script>
 <script src="js/inactividad.js?v=20261112_15min"></script>
-<script src="js/notificaciones_flotantes.js?v=20261121_v5"></script>
+<script src="js/notificaciones_flotantes.js?v=20261203_v1"></script>
 <script>
     document.addEventListener("DOMContentLoaded", () => {
         inicializarChatOP();

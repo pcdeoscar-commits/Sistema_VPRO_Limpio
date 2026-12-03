@@ -124,7 +124,7 @@ const GUIA_MODULOS_VPRO = {
             "<b>General:</b> Avisos abiertos para todo el equipo.",
             "<b>Por OP:</b> Canal exclusivo de cada evento (con recordatorios automáticos 2h antes del llamado).",
             "<b>1 a 1:</b> Mensajes directos con colaboradores activos.",
-            "<b>Ayuda Redes / Soporte:</b> Reporta fallas técnicas directo a Sistemas."
+            "<b>Soporte TI:</b> Reporta fallas técnicas directo a Sistemas."
         ],
         tip: "Las notificaciones de mensajes nuevos llegan en tiempo real sin recargar la página."
     },
@@ -215,11 +215,12 @@ function abrirAyudaContextual(vistaForzada = null) {
                     <div id="ayuda-lista-resultados" style="max-height:300px; overflow-y:auto;">${renderBuscador("")}</div>
                 </div>
                 <div id="ayuda-panel-ia" style="display:none;">
-                    <div style="background:#f5f3ff; border:1px solid #ddd6fe; border-radius:8px; padding:10px 12px; font-size:12px; color:#5b21b6; margin-bottom:10px;">
-                        ✨ Pregunta cualquier duda operativa sobre el sistema VPRO (ej. <i>"¿Por qué no puedo enviar mi informe de gastos?"</i>).
+                    <div style="background:#f5f3ff; border:1px solid #ddd6fe; border-radius:8px; padding:10px 12px; font-size:12px; color:#5b21b6; margin-bottom:10px; line-height:1.45;">
+                        ✨ <strong>Copiloto de Reglas y Procesos VPRO:</strong> Resuelve dudas de cómo usar el sistema (ej. <i>"¿Por qué no puedo enviar mi informe de gastos?"</i>).<br>
+                        <span style="color:#6d28d9;">📌 <strong>Nota:</strong> Los datos en tiempo real (equipos dañados, asistencias, montos) se consultan directo en su módulo del menú izquierdo.</span>
                     </div>
                     <div style="display:flex; gap:8px; margin-bottom:10px;">
-                        <input type="text" id="ayuda-ia-input" placeholder="Escribe tu pregunta..." style="flex:1; padding:9px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px;">
+                        <input type="text" id="ayuda-ia-input" placeholder="Pregunta una regla o flujo de VPRO..." style="flex:1; padding:9px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px;">
                         <button type="button" id="ayuda-ia-enviar" style="background:#6d28d9; color:white; border:none; padding:9px 16px; border-radius:8px; font-weight:700; cursor:pointer; font-size:13px;">Enviar</button>
                     </div>
                     <div id="ayuda-ia-respuesta" style="min-height:90px; max-height:240px; overflow-y:auto; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px; font-size:13px; color:#1e293b; line-height:1.55;">

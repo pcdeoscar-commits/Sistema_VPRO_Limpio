@@ -145,7 +145,7 @@ function cambiarAristaChat(arista) {
             searchBar.style.display = esTI ? "block" : "none";
             if (searchInput) {
                 searchInput.value = "";
-                searchInput.placeholder = "Buscar consulta en Ayuda Redes...";
+                searchInput.placeholder = "Buscar consulta en Soporte TI...";
                 searchInput.oninput = (e) => {
                     if (typeof filtrarSoporteChat === 'function') {
                         filtrarSoporteChat(e.target.value);

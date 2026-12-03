@@ -235,11 +235,11 @@ async def despachar_notificacion_ayuda_redes(
         if es_sistemas:
             # Sistemas responde al colaborador
             destinatarios = [cons_id_str]
-            titulo = "Ayuda Redes - Soporte Técnico"
+            titulo = "Soporte TI - Respuesta Técnica"
         else:
             # Colaborador pide ayuda a Sistemas (201 y 202)
             destinatarios = ["201", "202"]
-            titulo = "Ayuda Redes - Nueva Consulta"
+            titulo = "Soporte TI - Nueva Consulta"
 
         destinatarios = [d for d in destinatarios if d != aut_id_str]
         if not destinatarios:
@@ -248,7 +248,7 @@ async def despachar_notificacion_ayuda_redes(
         payload = {
             "tipo": "AVISO_CHAT_VPRO",
             "origen": "soporte",
-            "badge_texto": "Ayuda Redes",
+            "badge_texto": "Soporte TI",
             "badge_color": "#0284c7",
             "icono": "ph-laptop",
             "titulo": titulo,

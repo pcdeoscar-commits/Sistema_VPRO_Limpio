@@ -346,7 +346,28 @@ def obtener_radar_danos(
                     COALESCE(r.costo_d_reparacion, 0.0) AS "COSTO",
 
 
-                    r.folio_vpro AS "FOLIO"
+                    r.folio_vpro AS "FOLIO",
+
+
+                    CASE
+
+
+                        WHEN UPPER(COALESCE(r.tipo_mantenimiento, '')) = 'PREVENTIVO'
+
+
+                          OR UPPER(COALESCE(r.folio_vpro, '')) = 'RUTINA_PREVENTIVA'
+
+
+                          OR UPPER(COALESCE(r.num_d_servicio, '')) LIKE 'REP-PRV-%'
+
+
+                        THEN 'PREVENTIVO'
+
+
+                        ELSE 'CORRECTIVO'
+
+
+                    END AS "TIPO_MANTENIMIENTO"
 
 
                 FROM public.reparaciones r
@@ -432,6 +453,137 @@ def obtener_radar_danos(
 
 
         raise HTTPException(status_code=500, detail=f"Error en Radar de Daños: {str(e)}")
+
+
+@router.get("/api/inventario/soporte-ti/pendientes")
+def obtener_pendientes_soporte_ti(
+    id_empleado: Optional[str] = Query("202", description="ID del empleado de Soporte TI")
+):
+    """Devuelve los mantenimientos preventivos (<= 3 días o en taller) y reparaciones asignadas a Sistemas/TI."""
+    try:
+        id_emp = str(id_empleado or "202").strip()
+        hoy = datetime.date.today()
+
+        with get_db_cursor("db_personal", cursor_factory=RealDictCursor) as cursor_emp:
+            cursor_emp.execute("SELECT id_empleado, nombre FROM public.empleados;")
+            mapa_empleados = {str(emp["id_empleado"]).strip(): emp["nombre"] for emp in cursor_emp.fetchall()}
+
+        preventivos = []
+        reparaciones = []
+        codigos_preventivos_en_taller = set()
+        servicios_vistos = set()
+
+        with get_db_cursor("db_inventario", cursor_factory=RealDictCursor) as cursor_inv:
+            # 1. Tickets abiertos en taller (Preventivos + Reparaciones asignadas a SISTEMAS o al empleado)
+            cursor_inv.execute("""
+                SELECT
+                    r.num_d_servicio AS "NUM_SERVICIO",
+                    r.fecha_d_reporte AS "FECHA_REPORTE",
+                    r.equipo_n_reparacion AS "ID",
+                    COALESCE(i.descripcion, k.descripcion_inv_kits, r.equipo_n_reparacion) AS "EQUIPO",
+                    r.area_q_pertenece AS "DEPARTAMENTO",
+                    r.reportante AS "REPORTÓ_RAW",
+                    r.estado_actual AS "ESTADO",
+                    r.descripcion_del_dano AS "FALLA",
+                    r.folio_vpro AS "FOLIO",
+                    CASE
+                        WHEN UPPER(COALESCE(r.tipo_mantenimiento, '')) = 'PREVENTIVO'
+                          OR UPPER(COALESCE(r.folio_vpro, '')) = 'RUTINA_PREVENTIVA'
+                          OR UPPER(COALESCE(r.num_d_servicio, '')) LIKE 'REP-PRV-%'
+                        THEN 'PREVENTIVO'
+                        ELSE 'CORRECTIVO'
+                    END AS "TIPO_MANTENIMIENTO"
+                FROM public.reparaciones r
+                LEFT JOIN public.inventario i ON (UPPER(TRIM(r.equipo_n_reparacion)) = UPPER(TRIM(i.codigo)) OR UPPER(TRIM(r.equipo_n_reparacion)) = UPPER(TRIM(i.descripcion)))
+                LEFT JOIN public.inventario_kits k ON (UPPER(TRIM(r.equipo_n_reparacion)) = UPPER(TRIM(k.codigo_inv_kits)) OR UPPER(TRIM(r.equipo_n_reparacion)) = UPPER(TRIM(k.descripcion_inv_kits)))
+                WHERE UPPER(COALESCE(r.estado_actual, '')) NOT IN ('RESUELTO', 'REPARADO', 'OK', 'BAJA DEFINITIVA')
+                ORDER BY r.fecha_d_reporte DESC;
+            """)
+            for row in cursor_inv.fetchall():
+                num_serv = str(row.get("NUM_SERVICIO") or "").strip()
+                if num_serv:
+                    if num_serv in servicios_vistos:
+                        continue
+                    servicios_vistos.add(num_serv)
+
+                reportante_crudo = str(row.get("REPORTÓ_RAW") or "")
+                numeros = re.findall(r'\d+', reportante_crudo)
+                id_rep = numeros[0] if numeros else None
+                nombre_rep = mapa_empleados.get(id_rep, reportante_crudo)
+                depto_upper = str(row.get("DEPARTAMENTO") or "").upper().strip()
+                codigo_upper = str(row.get("ID") or "").upper().strip()
+
+                if row.get("TIPO_MANTENIMIENTO") == "PREVENTIVO":
+                    if codigo_upper:
+                        codigos_preventivos_en_taller.add(codigo_upper)
+                    preventivos.append({
+                        "CODIGO": row.get("ID"),
+                        "EQUIPO": row.get("EQUIPO"),
+                        "NUM_SERVICIO": num_serv,
+                        "ESTADO": row.get("ESTADO") or "EN MANTENIMIENTO",
+                        "DETALLE": row.get("FALLA") or "Mantenimiento preventivo periódico por rutina programada",
+                        "FECHA": str(row.get("FECHA_REPORTE") or ""),
+                        "PROGRAMO": nombre_rep,
+                        "EN_TALLER": True,
+                        "DIAS_RESTANTES": 0
+                    })
+                else:
+                    # Reparación asignada a SISTEMAS o reportada por este usuario
+                    if depto_upper == "SISTEMAS" or (id_rep and id_rep == id_emp):
+                        reparaciones.append({
+                            "CODIGO": row.get("ID"),
+                            "EQUIPO": row.get("EQUIPO"),
+                            "NUM_SERVICIO": num_serv,
+                            "ESTADO": row.get("ESTADO") or "PENDIENTE",
+                            "FALLA": row.get("FALLA") or "Sin detalle registrado",
+                            "FECHA": str(row.get("FECHA_REPORTE") or ""),
+                            "DEPARTAMENTO": row.get("DEPARTAMENTO") or "SISTEMAS",
+                            "REPORTÓ": nombre_rep
+                        })
+
+            # 2. Equipos en Radar Preventivo con <= 3 días de anticipación (incluyendo vencidos)
+            cursor_inv.execute("""
+                SELECT
+                    codigo,
+                    descripcion,
+                    ubicacion,
+                    estado,
+                    frecuencia_mantenimiento_dias,
+                    fecha_proximo_mantenimiento
+                FROM public.inventario
+                WHERE frecuencia_mantenimiento_dias IS NOT NULL
+                  AND frecuencia_mantenimiento_dias > 0
+                  AND fecha_proximo_mantenimiento IS NOT NULL
+                  AND (fecha_proximo_mantenimiento - CURRENT_DATE) <= 3
+                ORDER BY fecha_proximo_mantenimiento ASC;
+            """)
+            for a in cursor_inv.fetchall():
+                cod = str(a.get("codigo") or "").strip()
+                if not cod or cod.upper() in codigos_preventivos_en_taller:
+                    continue
+                f_prox = a.get("fecha_proximo_mantenimiento")
+                dias_restantes = (f_prox - hoy).days if f_prox else 0
+                preventivos.append({
+                    "CODIGO": cod,
+                    "EQUIPO": a.get("descripcion") or cod,
+                    "NUM_SERVICIO": "",
+                    "ESTADO": "VENCIDO" if dias_restantes < 0 else ("HOY" if dias_restantes == 0 else f"EN {dias_restantes} DÍA(S)"),
+                    "DETALLE": f"Mantenimiento preventivo periódico cada {a.get('frecuencia_mantenimiento_dias')} días (próxima fecha: {f_prox})",
+                    "FECHA": str(f_prox or ""),
+                    "UBICACION": a.get("ubicacion") or "",
+                    "EN_TALLER": False,
+                    "DIAS_RESTANTES": dias_restantes
+                })
+
+        return {
+            "total": len(preventivos) + len(reparaciones),
+            "total_preventivos": len(preventivos),
+            "total_reparaciones": len(reparaciones),
+            "preventivos": preventivos,
+            "reparaciones": reparaciones
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error en Soporte TI pendientes: {str(e)}")
 
 
 

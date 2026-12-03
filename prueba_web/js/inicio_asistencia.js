@@ -202,7 +202,7 @@ async function cargarDatosInicio() {
             const esSeguimientoMantenimiento = true;
 
             // Lanzar todas las peticiones en paralelo
-            const [resTrans, resCheck, resAlertas, resVac, resGastos, resPermisosPend, resDanosTodos, resOpsSinConv, resMisPermisos, resAclaracionesPend] = await Promise.allSettled([
+            const [resTrans, resCheck, resAlertas, resVac, resGastos, resPermisosPend, resDanosTodos, resOpsSinConv, resMisPermisos, resAclaracionesPend, resSoporteTI] = await Promise.allSettled([
             fetch(`${API_URL}/api/transferencias/pendientes_notificacion/${idEmp}`),
             fetch(`${API_URL}/api/checkout/pendientes/${idEmp}/${encodeURIComponent(usuarioLogueado.nombre_completo || usuarioLogueado.nombre || '')}?rol=${encodeURIComponent(rolUser)}`),
             fetch(`${API_URL}/api/rh/alertas?id_empleado=${idEmp}`),
@@ -212,8 +212,17 @@ async function cargarDatosInicio() {
             esSeguimientoMantenimiento ? fetch(`${API_URL}/api/inventario/radar-danos?id_empleado=${encodeURIComponent(idEmp)}&rol=${encodeURIComponent(rolUser)}`) : Promise.resolve({ ok: false }),
             esCoordOProductor ? fetch(`${API_URL}/api/eventos/pendientes-convocados`) : Promise.resolve({ ok: false }),
             fetch(`${API_URL}/api/rh/permisos?id_empleado=${idEmp}`),
-            esAdminRH ? fetch(`${API_URL}/api/asistencia/aclaraciones?estatus=PENDIENTE`) : Promise.resolve({ ok: false })
+            esAdminRH ? fetch(`${API_URL}/api/asistencia/aclaraciones?estatus=PENDIENTE`) : Promise.resolve({ ok: false }),
+            idUser === '202' ? fetch(`${API_URL}/api/inventario/soporte-ti/pendientes?id_empleado=${encodeURIComponent(idUser)}`) : Promise.resolve({ ok: false })
         ]);
+
+        let soporteTIData = { total: 0, total_preventivos: 0, total_reparaciones: 0, preventivos: [], reparaciones: [] };
+        try {
+            if (idUser === '202' && resSoporteTI?.status === 'fulfilled' && resSoporteTI.value.ok) {
+                soporteTIData = await resSoporteTI.value.json();
+            }
+        } catch (e) { console.error("Error Soporte TI pendientes:", e); }
+        window._soporteTIPendientes202 = soporteTIData;
 
         // ── Helper: construir tarjeta-grupo tipo accordion/dropdown ──────
         let _notifUID = 0;
@@ -307,11 +316,20 @@ async function cargarDatosInicio() {
                                 onmouseover="this.style.background='rgba(255,255,255,0.32)'" onmouseout="this.style.background='rgba(255,255,255,0.22)'">
                             <i class="ph ph-calendar-plus" style="font-size: 17px; color: #fde047;"></i> 📝 Solicitar Permiso / Ausencia
                         </button>
+                        ${idUser === '202' ? `
+                        <button onclick="abrirModalSoporteTI202()" 
+                                title="Equipos para mantenimiento programado (<= 3 días) y reparaciones asignadas a TI"
+                                style="background: rgba(255,255,255,0.20); border: 1px solid rgba(255,255,255,0.38); color: #ffffff; padding: 9px 13px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; backdrop-filter: blur(4px); transition: all 0.2s ease;">
+                            <i class="ph ph-laptop" style="font-size: 16px; color: #67e8f9;"></i> 💻 Soporte TI
+                            <span id="badge-soporte-ti-202" style="background: ${soporteTIData.total > 0 ? '#ef4444' : 'rgba(255,255,255,0.28)'}; color: #ffffff; font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; margin-left: 2px; box-shadow: 0 1px 3px rgba(0,0,0,0.2);">${soporteTIData.total || 0}</span>
+                        </button>
+                        ` : `
                         <button onclick="window.open('chat.html?arista=soporte', '_blank')" 
                                 title="Consultas directas a Sistemas e Internet"
                                 style="background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.28); color: #ffffff; padding: 9px 13px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; backdrop-filter: blur(4px); transition: all 0.2s ease;">
                             <i class="ph ph-laptop" style="font-size: 16px; color: #67e8f9;"></i> 💻 Soporte TI
                         </button>
+                        `}
                         <button onclick="window.open('chat.html', '_blank')" 
                                 style="background: #ffffff; color: #065f46; border: none; padding: 9px 16px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); transition: all 0.2s ease;">
                             <i class="ph ph-chats-circle" style="font-size: 17px; color: #059669;"></i> Entrar a mis Chats <i class="ph ph-arrow-right" style="font-size: 14px;"></i>
@@ -356,50 +374,105 @@ async function cargarDatosInicio() {
             }
         } catch(e) { console.error('Transfer notif:', e); }
 
-        // ── 🛠️ SEGUIMIENTO DE EQUIPOS DAÑADOS Y TALLER (EXCLUSIVO EMPLEADOS 201 Y 202) ──────
+        // ── 🛠️ SEGUIMIENTO DE EQUIPOS DAÑADOS Y MANTENIMIENTOS PREVENTIVOS ──────
         try {
             if (esSeguimientoMantenimiento && resDanosTodos.status === 'fulfilled' && resDanosTodos.value.ok) {
                 const danosActivos = await resDanosTodos.value.json();
                 if (Array.isArray(danosActivos) && danosActivos.length > 0) {
-                    gruposHtml.push(buildDropdownCard({
-                        icon: 'ph-wrench',
-                        color: '#dc2626',
-                        bg: '#fef2f2',
-                        border: '#ef4444',
-                        titulo: esJefeDanos ? '🛠️ Reportes de Equipos Dañados y Taller (Seguimiento Global)' : '🛠️ Mis Equipos Dañados Reportados (Seguimiento)', 
-                        badge: `${danosActivos.length} equipo${danosActivos.length !== 1 ? 's' : ''}`,
-                        badgeColor: '#dc2626',
-                        items: danosActivos,
-                        renderItem: (d) => `
-                            <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border-bottom:1px solid #fee2e2; background:white; border-radius:8px; margin-bottom:8px; box-shadow:0 1px 3px rgba(0,0,0,0.05); flex-wrap:wrap;">
-                                <div style="display:flex; align-items:center; gap:12px; flex:1; min-width:240px;">
-                                    <div style="width:38px; height:38px; border-radius:8px; background:#fee2e2; color:#b91c1c; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0;">
-                                        <i class="ph ph-warning-octagon"></i>
+                    const esTicketPreventivo = (d) => {
+                        const tipo = String(d?.TIPO_MANTENIMIENTO || '').toUpperCase().trim();
+                        const folio = String(d?.FOLIO || '').toUpperCase().trim();
+                        const numServ = String(d?.NUM_SERVICIO || '').toUpperCase().trim();
+                        return tipo === 'PREVENTIVO' || folio === 'RUTINA_PREVENTIVA' || numServ.startsWith('REP-PRV-');
+                    };
+
+                    const fallasCorrectivas = danosActivos.filter(d => !esTicketPreventivo(d));
+                    const serviciosPreventivos = danosActivos.filter(d => esTicketPreventivo(d));
+
+                    if (fallasCorrectivas.length > 0) {
+                        gruposHtml.push(buildDropdownCard({
+                            icon: 'ph-wrench',
+                            color: '#dc2626',
+                            bg: '#fef2f2',
+                            border: '#ef4444',
+                            titulo: esJefeDanos ? '🛠️ Reportes de Equipos Dañados y Taller (Seguimiento Global)' : '🛠️ Mis Equipos Dañados Reportados (Seguimiento)', 
+                            badge: `${fallasCorrectivas.length} equipo${fallasCorrectivas.length !== 1 ? 's' : ''}`,
+                            badgeColor: '#dc2626',
+                            items: fallasCorrectivas,
+                            renderItem: (d) => `
+                                <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border-bottom:1px solid #fee2e2; background:white; border-radius:8px; margin-bottom:8px; box-shadow:0 1px 3px rgba(0,0,0,0.05); flex-wrap:wrap;">
+                                    <div style="display:flex; align-items:center; gap:12px; flex:1; min-width:240px;">
+                                        <div style="width:38px; height:38px; border-radius:8px; background:#fee2e2; color:#b91c1c; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0;">
+                                            <i class="ph ph-warning-octagon"></i>
+                                        </div>
+                                        <div>
+                                            <div style="font-size:13.5px; font-weight:700; color:#0f172a;">
+                                                ${d.EQUIPO || d.ID} 
+                                                <span style="font-size:11px; font-family:monospace; font-weight:700; color:#2563eb; background:#eff6ff; padding:2px 6px; border-radius:4px; margin-left:4px;">${d.ID}</span>
+                                                <span style="font-size:10.5px; font-weight:700; color:#b91c1c; background:#fee2e2; padding:2px 6px; border-radius:4px; margin-left:4px;">${d.ESTADO || 'EN REVISIÓN'}</span>
+                                            </div>
+                                            <div style="font-size:12px; color:#475569; margin-top:3px; line-height:1.3;">
+                                                <b>Falla detectada:</b> "${d.FALLA || 'Sin detalle registrado'}"
+                                            </div>
+                                            <div style="font-size:11.5px; color:#64748b; margin-top:2px;">
+                                                Reportó: <b>${d['REPORTÓ'] || 'Personal'}</b> (${d.DEPARTAMENTO || 'General'}) • Fecha: <b>${d.FECHA_REPORTE ? String(d.FECHA_REPORTE).substring(0, 10) : 'N/A'}</b>
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <div style="font-size:13.5px; font-weight:700; color:#0f172a;">
-                                            ${d.EQUIPO || d.ID} 
-                                            <span style="font-size:11px; font-family:monospace; font-weight:700; color:#2563eb; background:#eff6ff; padding:2px 6px; border-radius:4px; margin-left:4px;">${d.ID}</span>
-                                            <span style="font-size:10.5px; font-weight:700; color:#b91c1c; background:#fee2e2; padding:2px 6px; border-radius:4px; margin-left:4px;">${d.ESTADO || 'EN REVISIÓN'}</span>
-                                        </div>
-                                        <div style="font-size:12px; color:#475569; margin-top:3px; line-height:1.3;">
-                                            <b>Falla detectada:</b> "${d.FALLA || 'Sin detalle registrado'}"
-                                        </div>
-                                        <div style="font-size:11.5px; color:#64748b; margin-top:2px;">
-                                            Reportó: <b>${d['REPORTÓ'] || 'Personal'}</b> (${d.DEPARTAMENTO || 'General'}) • Fecha: <b>${d.FECHA_REPORTE ? String(d.FECHA_REPORTE).substring(0, 10) : 'N/A'}</b>
-                                        </div>
+                                    <div style="display:flex; align-items:center; gap:8px;">
+                                        <button type="button" onclick="irASeguimientoTaller('${d.ID}', '${d.NUM_SERVICIO}')" 
+                                                style="background:#dc2626; color:white; border:none; padding:8px 14px; border-radius:6px; cursor:pointer; font-weight:700; font-size:12px; display:inline-flex; align-items:center; gap:6px; box-shadow:0 2px 4px rgba(220,38,38,0.25); transition:all .15s;"
+                                                onmouseover="this.style.background='#b91c1c'" onmouseout="this.style.background='#dc2626'">
+                                            <i class="ph ph-wrench" style="font-size:14px;"></i> Dar Seguimiento en Taller ➔
+                                        </button>
                                     </div>
                                 </div>
-                                <div style="display:flex; align-items:center; gap:8px;">
-                                    <button type="button" onclick="irASeguimientoTaller('${d.ID}', '${d.NUM_SERVICIO}')" 
-                                            style="background:#dc2626; color:white; border:none; padding:8px 14px; border-radius:6px; cursor:pointer; font-weight:700; font-size:12px; display:inline-flex; align-items:center; gap:6px; box-shadow:0 2px 4px rgba(220,38,38,0.25); transition:all .15s;"
-                                            onmouseover="this.style.background='#b91c1c'" onmouseout="this.style.background='#dc2626'">
-                                        <i class="ph ph-wrench" style="font-size:14px;"></i> Dar Seguimiento en Taller ➔
-                                    </button>
+                            `
+                        }));
+                    }
+
+                    if (serviciosPreventivos.length > 0) {
+                        gruposHtml.push(buildDropdownCard({
+                            icon: 'ph-calendar-check',
+                            color: '#4f46e5',
+                            bg: '#eef2ff',
+                            border: '#6366f1',
+                            titulo: esJefeDanos ? '🗓️ Mantenimiento Preventivo Programado (Seguimiento Global)' : '🗓️ Mis Equipos en Mantenimiento Preventivo Programado',
+                            badge: `${serviciosPreventivos.length} servicio${serviciosPreventivos.length !== 1 ? 's' : ''}`,
+                            badgeColor: '#4f46e5',
+                            items: serviciosPreventivos,
+                            renderItem: (d) => `
+                                <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border-bottom:1px solid #e0e7ff; background:white; border-radius:8px; margin-bottom:8px; box-shadow:0 1px 3px rgba(0,0,0,0.05); flex-wrap:wrap;">
+                                    <div style="display:flex; align-items:center; gap:12px; flex:1; min-width:240px;">
+                                        <div style="width:38px; height:38px; border-radius:8px; background:#e0e7ff; color:#4338ca; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0;">
+                                            <i class="ph ph-calendar-check"></i>
+                                        </div>
+                                        <div>
+                                            <div style="font-size:13.5px; font-weight:700; color:#0f172a;">
+                                                ${d.EQUIPO || d.ID}
+                                                <span style="font-size:11px; font-family:monospace; font-weight:700; color:#2563eb; background:#eff6ff; padding:2px 6px; border-radius:4px; margin-left:4px;">${d.ID}</span>
+                                                <span style="font-size:10.5px; font-weight:700; color:#4338ca; background:#e0e7ff; padding:2px 6px; border-radius:4px; margin-left:4px;">${d.ESTADO || 'EN MANTENIMIENTO'}</span>
+                                                <span style="font-size:10px; font-weight:700; color:#6d28d9; background:#f3e8ff; padding:2px 6px; border-radius:4px; margin-left:4px;">PREVENTIVO</span>
+                                            </div>
+                                            <div style="font-size:12px; color:#475569; margin-top:3px; line-height:1.3;">
+                                                <b>Servicio programado:</b> "${d.FALLA || 'Mantenimiento preventivo programado'}"
+                                            </div>
+                                            <div style="font-size:11.5px; color:#64748b; margin-top:2px;">
+                                                Programó: <b>${d['REPORTÓ'] || 'Personal'}</b> (${d.DEPARTAMENTO || 'General'}) • Fecha: <b>${d.FECHA_REPORTE ? String(d.FECHA_REPORTE).substring(0, 10) : 'N/A'}</b>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div style="display:flex; align-items:center; gap:8px;">
+                                        <button type="button" onclick="irASeguimientoTaller('${d.ID}', '${d.NUM_SERVICIO}')" 
+                                                style="background:#4f46e5; color:white; border:none; padding:8px 14px; border-radius:6px; cursor:pointer; font-weight:700; font-size:12px; display:inline-flex; align-items:center; gap:6px; box-shadow:0 2px 4px rgba(79,70,229,0.25); transition:all .15s;"
+                                                onmouseover="this.style.background='#4338ca'" onmouseout="this.style.background='#4f46e5'">
+                                            <i class="ph ph-calendar-check" style="font-size:14px;"></i> Dar Seguimiento en Taller ➔
+                                        </button>
+                                    </div>
                                 </div>
-                            </div>
-                        `
-                    }));
+                            `
+                        }));
+                    }
                 }
             }
         } catch(e) { console.error('Danos seguimiento notif:', e); }
@@ -1508,6 +1581,99 @@ function irASeguimientoTaller(idEquipo, numServicio) {
         }
     }, 350);
 }
+
+window.irARadarPreventivoSoporteTI = function() {
+    cambiarVista('vista-danados');
+    setTimeout(() => {
+        if (typeof cambiarPestanaMantenimiento === 'function') {
+            cambiarPestanaMantenimiento('preventivo');
+        }
+    }, 250);
+};
+
+window.abrirModalSoporteTI202 = function() {
+    const data = window._soporteTIPendientes202 || { total: 0, preventivos: [], reparaciones: [] };
+    const preventivos = Array.isArray(data.preventivos) ? data.preventivos : [];
+    const reparaciones = Array.isArray(data.reparaciones) ? data.reparaciones : [];
+    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    const htmlPreventivos = preventivos.length === 0
+        ? `<div style="padding:12px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:8px; color:#64748b; font-size:12.5px; text-align:center;">Sin mantenimientos preventivos próximos (≤ 3 días) ni en curso.</div>`
+        : preventivos.map(p => `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; background:#eef2ff; border:1px solid #c7d2fe; border-radius:8px; margin-bottom:8px; text-align:left; flex-wrap:wrap;">
+                <div style="flex:1; min-width:220px;">
+                    <div style="font-size:13px; font-weight:700; color:#1e1b4b;">
+                        ${esc(p.EQUIPO || p.CODIGO)}
+                        <span style="font-size:11px; font-family:monospace; color:#2563eb; background:white; padding:1px 6px; border-radius:4px; margin-left:4px;">${esc(p.CODIGO)}</span>
+                        <span style="font-size:10.5px; font-weight:800; color:${p.DIAS_RESTANTES < 0 ? '#b91c1c' : '#4338ca'}; background:${p.DIAS_RESTANTES < 0 ? '#fee2e2' : '#e0e7ff'}; padding:2px 6px; border-radius:4px; margin-left:4px;">${esc(p.ESTADO)}</span>
+                    </div>
+                    <div style="font-size:11.5px; color:#334155; margin-top:3px;">
+                        <b>Servicio programado:</b> ${esc(p.DETALLE)}
+                    </div>
+                </div>
+                <div>
+                    ${p.EN_TALLER
+                        ? `<button type="button" onclick="Swal.close(); irASeguimientoTaller('${esc(p.CODIGO)}', '${esc(p.NUM_SERVICIO)}');" style="background:#4f46e5; color:white; border:none; padding:7px 11px; border-radius:6px; cursor:pointer; font-size:11.5px; font-weight:700;">Ver en Taller ➔</button>`
+                        : `<button type="button" onclick="Swal.close(); irARadarPreventivoSoporteTI();" style="background:#4f46e5; color:white; border:none; padding:7px 11px; border-radius:6px; cursor:pointer; font-size:11.5px; font-weight:700;">Ir a Radar Preventivo ➔</button>`
+                    }
+                </div>
+            </div>
+        `).join('');
+
+    const htmlReparaciones = reparaciones.length === 0
+        ? `<div style="padding:12px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:8px; color:#64748b; font-size:12.5px; text-align:center;">Sin equipos asignados a Sistemas / TI para reparación.</div>`
+        : reparaciones.map(r => `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; background:#fef2f2; border:1px solid #fecaca; border-radius:8px; margin-bottom:8px; text-align:left; flex-wrap:wrap;">
+                <div style="flex:1; min-width:220px;">
+                    <div style="font-size:13px; font-weight:700; color:#0f172a;">
+                        ${esc(r.EQUIPO || r.CODIGO)}
+                        <span style="font-size:11px; font-family:monospace; color:#2563eb; background:white; padding:1px 6px; border-radius:4px; margin-left:4px;">${esc(r.CODIGO)}</span>
+                        <span style="font-size:10.5px; font-weight:700; color:#b91c1c; background:#fee2e2; padding:2px 6px; border-radius:4px; margin-left:4px;">${esc(r.ESTADO)}</span>
+                    </div>
+                    <div style="font-size:11.5px; color:#475569; margin-top:3px;">
+                        <b>Falla:</b> "${esc(r.FALLA)}"
+                    </div>
+                    <div style="font-size:11px; color:#64748b; margin-top:2px;">
+                        Reportó: <b>${esc(r['REPORTÓ'] || 'Personal')}</b> • Fecha: <b>${esc(String(r.FECHA || '').substring(0, 10))}</b>
+                    </div>
+                </div>
+                <div>
+                    <button type="button" onclick="Swal.close(); irASeguimientoTaller('${esc(r.CODIGO)}', '${esc(r.NUM_SERVICIO)}');" style="background:#dc2626; color:white; border:none; padding:7px 11px; border-radius:6px; cursor:pointer; font-size:11.5px; font-weight:700;">Dar Seguimiento ➔</button>
+                </div>
+            </div>
+        `).join('');
+
+    Swal.fire({
+        title: '💻 Soporte TI — Equipos por Revisar',
+        width: 760,
+        html: `
+            <div style="text-align:left; max-height:65vh; overflow-y:auto; padding-right:4px;">
+                <div style="margin-bottom:14px;">
+                    <div style="font-size:13px; font-weight:800; color:#4338ca; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between;">
+                        <span>🗓️ Mantenimiento Preventivo Programado (≤ 3 días / en taller)</span>
+                        <span style="background:#e0e7ff; color:#4338ca; padding:2px 8px; border-radius:999px; font-size:11px;">${preventivos.length}</span>
+                    </div>
+                    ${htmlPreventivos}
+                </div>
+                <div>
+                    <div style="font-size:13px; font-weight:800; color:#b91c1c; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between;">
+                        <span>🔧 Equipos Asignados para Reparación (Sistemas / TI)</span>
+                        <span style="background:#fee2e2; color:#b91c1c; padding:2px 8px; border-radius:999px; font-size:11px;">${reparaciones.length}</span>
+                    </div>
+                    ${htmlReparaciones}
+                </div>
+            </div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: '💬 Abrir Chat Soporte TI',
+        confirmButtonColor: '#0f766e',
+        cancelButtonText: 'Cerrar'
+    }).then((res) => {
+        if (res.isConfirmed) {
+            window.open('chat.html?arista=soporte', '_blank');
+        }
+    });
+};
 
 
 // ══════════════════════════════════════════════════════════════════

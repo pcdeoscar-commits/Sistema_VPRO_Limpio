@@ -888,8 +888,9 @@ async function cargarDatosInicio() {
             const esPasadoOHoy = fIso <= hoyIso;
             const esFinDeSemana = (diaInfo.diaSemanaIdx === 0 || diaInfo.diaSemanaIdx === 6); // Domingo (0) o Sábado (6)
 
-            // Verificar si hubo omisión de comida
-            const omitioComida = (!esVillarreal) && (
+            // Verificar si hubo omisión de comida (excluir jornadas de horario corrido o en evento OP)
+            const esHorarioCorrido = obs.toUpperCase().includes("HORARIO CORRIDO") || obs.toUpperCase().includes("[OP-");
+            const omitioComida = (!esVillarreal && !esHorarioCorrido) && (
                 obs.toUpperCase().includes("OMISIÓN") || 
                 obs.toUpperCase().includes("ADVERTENCIA") ||
                 (mIn !== "--:--" && mOut === "--:--" && vIn === "--:--" && vOut !== "--:--")
@@ -924,7 +925,7 @@ async function cargarDatosInicio() {
                                   obs.toUpperCase().includes("VACACIONES") || 
                                   obs.toUpperCase().includes("INCAPACIDAD");
             const claseIn = (mIn === "--:--" && esPasadoOHoy && !esFinDeSemana && !esJustificado) ? "td-error" : "";
-            const claseOut = (mOut === "--:--" && mIn !== "--:--" && !omitioComida) ? "td-error" : "";
+            const claseOut = (mOut === "--:--" && mIn !== "--:--" && !omitioComida && !esHorarioCorrido) ? "td-error" : "";
 
             const badgeHoy = diaInfo.esHoy ? `<span style="background: #e0f2fe; color: #0369a1; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; margin-left: 6px;">HOY</span>` : "";
             const estiloFila = diaInfo.esHoy ? `style="background: #f8fafc;"` : "";

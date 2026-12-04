@@ -1585,9 +1585,9 @@ async function cargarControlReasignacionTicket(numServicio, codId, nombreEquipo)
     try {
         const [resTicket, resEmp] = await Promise.all([
             fetch(`${API_URL}/api/inventario/mantenimiento/ticket/${encodeURIComponent(numServicio)}`),
-            window._empleadosTallerCache
-                ? Promise.resolve({ ok: true, json: async () => window._empleadosTallerCache })
-                : fetch(`${API_URL}/api/empleados`)
+            window._empleadosActivosTallerCache
+                ? Promise.resolve({ ok: true, json: async () => window._empleadosActivosTallerCache })
+                : fetch(`${API_URL}/api/empleados/activos?dias=21`)
         ]);
 
         if (!resTicket.ok) return;
@@ -1596,7 +1596,7 @@ async function cargarControlReasignacionTicket(numServicio, codId, nombreEquipo)
         if (resEmp.ok) {
             const empData = await resEmp.json();
             empleados = Array.isArray(empData) ? empData : (empData?.empleados || []);
-            window._empleadosTallerCache = empleados;
+            window._empleadosActivosTallerCache = empleados;
         }
 
         const areaActual = (ticket.departamento || "SISTEMAS").toUpperCase().trim();

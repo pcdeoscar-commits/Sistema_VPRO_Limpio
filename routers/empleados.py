@@ -37,6 +37,41 @@ def obtener_empleados():
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error en BD: {str(e)}")
 
+@router.get("/activos")
+def obtener_empleados_activos(dias: int = 21):
+    """Devuelve solo personal activo: Familia Villarreal o colaboradores con checada en los últimos `dias` días."""
+    dias_seguros = max(1, min(int(dias), 365))
+    try:
+        with engine_personal.connect() as conn:
+            sql = text("""
+                SELECT DISTINCT
+                    e.id_empleado,
+                    e.nombre,
+                    e.depto,
+                    e.rol
+                FROM public.empleados e
+                LEFT JOIN public.control_asistencia a
+                    ON TRIM(e.id_empleado) = TRIM(a.id_empleado)
+                    AND a.fecha >= CURRENT_DATE - make_interval(days => :dias)
+                    AND (a.hora_entrada IS NOT NULL OR a.hora_salida IS NOT NULL)
+                WHERE (e.estatus_empleado = 'ACTIVO' OR e.estatus_empleado IS NULL)
+                  AND e.id_empleado NOT IN ('000', '529')
+                  AND UPPER(e.nombre) NOT LIKE '%CELULAR%'
+                  AND UPPER(e.nombre) NOT LIKE '%KIOSCO%'
+                  AND UPPER(e.nombre) NOT LIKE '%KIOSKO%'
+                  AND UPPER(e.nombre) NOT LIKE '%LIVE STREAM%'
+                  AND (
+                      a.id_registro IS NOT NULL
+                      OR UPPER(e.nombre) LIKE '%VILLAR%'
+                      OR UPPER(e.nombre) LIKE '%VILAR%'
+                  )
+                ORDER BY e.nombre ASC
+            """)
+            rows = conn.execute(sql, {"dias": dias_seguros}).mappings().fetchall()
+        return [dict(r) for r in rows]
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error al consultar personal activo: {str(e)}")
+
 @router.post("/guardar")
 def guardar_empleado(payload: dict, usuario: dict = Depends(requerir_roles("ADMIN", "RRHH"))):
     """Crea o actualiza el registro de un empleado (solo ADMIN / RRHH)."""

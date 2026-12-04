@@ -2204,12 +2204,13 @@ def create_permiso(payload: PermisoCreate):
             # Folio PER-YYYY-NNN
 
             anio = date.today().year
-
-            query_count = text("SELECT COUNT(*) as c FROM public.rh_permisos WHERE EXTRACT(YEAR FROM fecha_registro) = :anio")
-
-            count = conn.execute(query_count, {"anio": anio}).scalar() or 0
-
-            folio = f"PER-{anio}-{count + 1:03d}"
+            query_max = text("""
+                SELECT COALESCE(MAX(CAST(NULLIF(SPLIT_PART(folio_permiso, '-', 3), '') AS INTEGER)), 0)
+                FROM public.rh_permisos
+                WHERE folio_permiso LIKE :prefijo
+            """)
+            max_num = conn.execute(query_max, {"prefijo": f"PER-{anio}-%"}).scalar() or 0
+            folio = f"PER-{anio}-{max_num + 1:03d}"
 
             
 
@@ -2348,24 +2349,25 @@ def create_permiso(payload: PermisoCreate):
                     "con_goce": data.get("con_goce_de_sueldo"),
                     "estatus": estatus_inicial
                 })
-                conn.execute(text("""
-                    INSERT INTO public.chat_admin_mensajes (
-                        id_empleado, autor_id, autor_nombre, autor_rol,
-                        mensaje, tipo_mensaje, archivo_url, metadata_extra,
-                        leido_por_admin, leido_por_empleado
-                    ) VALUES (
-                        :id_emp, :aut_id, :aut_nom, 'SISTEMA',
-                        :msj, 'SOLICITUD_PERMISO', :arch, CAST(:meta AS jsonb),
-                        FALSE, TRUE
-                    )
-                """), {
-                    "id_emp": str(data["id_empleado"]),
-                    "aut_id": str(data["id_empleado"]),
-                    "aut_nom": nom_emp,
-                    "msj": card_mensaje,
-                    "arch": data.get("archivo_justificante"),
-                    "meta": meta_json
-                })
+                with conn.begin_nested():
+                    conn.execute(text("""
+                        INSERT INTO public.chat_admin_mensajes (
+                            id_empleado, autor_id, autor_nombre, autor_rol,
+                            mensaje, tipo_mensaje, archivo_url, metadata_extra,
+                            leido_por_admin, leido_por_empleado
+                        ) VALUES (
+                            :id_emp, :aut_id, :aut_nom, 'SISTEMA',
+                            :msj, 'SOLICITUD_PERMISO', :arch, CAST(:meta AS jsonb),
+                            FALSE, TRUE
+                        )
+                    """), {
+                        "id_emp": str(data["id_empleado"]),
+                        "aut_id": str(data["id_empleado"]),
+                        "aut_nom": nom_emp,
+                        "msj": card_mensaje,
+                        "arch": data.get("archivo_justificante"),
+                        "meta": meta_json
+                    })
             except Exception as e_chat_inj:
                 print(f"[WARN] Error al inyectar solicitud en chat: {e_chat_inj}")
 

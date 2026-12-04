@@ -226,7 +226,7 @@ async function cargarDatosInicio() {
 
         // ── Helper: construir tarjeta-grupo tipo accordion/dropdown ──────
         let _notifUID = 0;
-        function buildDropdownCard({ icon, color, bg, border, titulo, badge, badgeColor, items, renderItem }) {
+        function buildDropdownCard({ icon, color, bg, border, titulo, badge, badgeColor, items, renderItem, defaultOpen = false }) {
             if (!items || items.length === 0) return '';
             const uid = `notif-drop-${++_notifUID}`;
             const itemsHtml = items.map((it, idx) => renderItem(it, idx)).join('');
@@ -240,9 +240,9 @@ async function cargarDatosInicio() {
                         <div style="font-size:14px;font-weight:700;color:#1e293b;">${titulo}</div>
                     </div>
                     <span style="background:${badgeColor||border};color:white;border-radius:20px;padding:3px 11px;font-size:12px;font-weight:700;margin-right:6px;">${badge}</span>
-                    <i class="ph ph-caret-down" id="${uid}-caret" style="font-size:18px;color:${color};transition:transform .25s;"></i>
+                    <i class="ph ph-caret-down" id="${uid}-caret" style="font-size:18px;color:${color};transition:transform .25s;${defaultOpen ? 'transform:rotate(180deg);' : ''}"></i>
                 </div>
-                <div id="${uid}" style="display:none; border-top:1px solid rgba(0,0,0,0.07); padding:8px 14px 12px;">
+                <div id="${uid}" style="display:${defaultOpen ? 'block' : 'none'}; border-top:1px solid rgba(0,0,0,0.07); padding:8px 14px 12px;">
                     ${itemsHtml}
                 </div>
             </div>`;
@@ -711,6 +711,7 @@ async function cargarDatosInicio() {
                         titulo: '📋 Solicitudes de Permisos Laborales Pendientes',
                         badge: `${pendientesPermisos.length} pendiente${pendientesPermisos.length !== 1 ? 's' : ''}`,
                         badgeColor: '#6366f1',
+                        defaultOpen: true,
                         items: pendientesPermisos,
                         renderItem: (p) => `
                             <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px; border-bottom:1px solid #e0e7ff; background:white; border-radius:8px; margin-bottom:8px; box-shadow:0 1px 3px rgba(0,0,0,0.05); flex-wrap:wrap;">
@@ -1878,7 +1879,8 @@ window.abrirModalSolicitarPermisoInicio = async function(tipoDefault = '', diasD
         return;
     }
 
-    const hoy = new Date().toISOString().split('T')[0];
+    const _nowLocalModal = new Date();
+    const hoy = `${_nowLocalModal.getFullYear()}-${String(_nowLocalModal.getMonth() + 1).padStart(2, '0')}-${String(_nowLocalModal.getDate()).padStart(2, '0')}`;
     const esVac = (tipoDefault || '').toUpperCase().includes('VAC');
 
     const htmlModal = `
@@ -2165,7 +2167,8 @@ window.procesarEnvioPermisoDesdeInicio = async function(idEmp, nomEmp, datos) {
             }
         }
 
-        const hoy = new Date().toISOString().split('T')[0];
+        const _nowLocalEnv = new Date();
+        const hoy = `${_nowLocalEnv.getFullYear()}-${String(_nowLocalEnv.getMonth() + 1).padStart(2, '0')}-${String(_nowLocalEnv.getDate()).padStart(2, '0')}`;
         const esVac = (datos.tipo || '').toUpperCase().includes('VAC');
         const payload = {
             id_empleado: String(idEmp),

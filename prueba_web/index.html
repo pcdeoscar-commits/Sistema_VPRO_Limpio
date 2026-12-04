@@ -3649,6 +3649,12 @@
 
                         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
 
+                            <select id="filtro-kanban-modo" onchange="aplicarFiltrosKanban()" style="padding: 7px 12px; border-radius: 6px; border: 1px solid #93c5fd; font-size: 12.5px; font-weight: 700; color: #1e3a8a; background: #eff6ff; outline: none; cursor: pointer;">
+                                <option value="MIS_ASIGNADOS" selected>🎯 Mis Asignados</option>
+                                <option value="SIN_ASIGNAR">📥 Sin Asignar</option>
+                                <option value="TODOS">👥 Supervisión (Todos)</option>
+                            </select>
+
                             <select id="filtro-kanban-seguimiento" onchange="aplicarFiltrosKanban()" style="padding: 7px 12px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 12.5px; font-weight: 600; color: #334155; background: white; outline: none; cursor: pointer;">
                                 <option value="TODAS">🌐 Todos los Seguimientos</option>
                                 <option value="SISTEMAS">🖥️ Sistemas</option>
@@ -12307,13 +12313,13 @@
 
     <script src="js/navegacion.js?v=20261126_fase4_ayuda"></script>
 
-    <script src="js/inicio_asistencia.js?v=20261204_solo_asignado"></script>
+    <script src="js/inicio_asistencia.js?v=20261204_kanban_supervision"></script>
 
     <script src="js/eventos_impresion.js?v=20261126_fase2_conflictos"></script>
 
     <script src="js/eventos_op.js?v=20261118_evidencias_chat_v1"></script>
 
-    <script src="js/equipos_danados.js?v=20261204_expediente_completo"></script>
+    <script src="js/equipos_danados.js?v=20261204_kanban_supervision"></script>
 
     <script src="js/gastos.js?v=20261107_remoto_complementario_v5"></script>
 

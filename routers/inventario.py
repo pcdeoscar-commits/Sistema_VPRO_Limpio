@@ -1945,6 +1945,8 @@ def obtener_tablero_kanban_mantenimiento():
 
 
             t["etapa"] = etapa
+            notas_raw = str(t.get("notas") or "").strip()
+            t["ultima_nota"] = notas_raw.splitlines()[0].strip() if notas_raw else ""
             evidencias_encontradas = _buscar_archivos_evidencia(t.get("folio"), t.get("id_equipo"), num)
             t["tiene_evidencia"] = len(evidencias_encontradas) > 0
             t["total_evidencias"] = len(evidencias_encontradas)
@@ -2010,7 +2012,13 @@ def cambiar_etapa_taller(payload: dict):
     fecha_prometida = payload.get("fecha_prometida")
 
 
-    notas = payload.get("notas")
+    notas = str(payload.get("notas") or "").strip()
+
+
+    modificado_por = str(payload.get("modificado_por") or "").strip()
+
+
+    id_modifico = str(payload.get("id_modifico") or modificado_por or encargado or "TALLER").strip()
 
 
 
@@ -2079,7 +2087,7 @@ def cambiar_etapa_taller(payload: dict):
 
 
 
-            if encargado is not None:
+            if encargado is not None and str(encargado).strip():
 
 
                 updates.append("encargado_d_reparacion = %s")
@@ -2142,55 +2150,30 @@ def cambiar_etapa_taller(payload: dict):
 
 
 
-            # Guardar entrada en historial si hay nota o cambio significativo
-
-
+            # Guardar entrada en historial en cada avance de etapa
+            partes_hist = [f"Avance a etapa {nueva_etapa} ({num_servicio})"]
             if notas:
+                partes_hist.append(f"Nota: {notas}")
+            if fecha_prometida:
+                partes_hist.append(f"Entrega estimada: {fecha_prometida}")
+            if modificado_por:
+                partes_hist.append(f"Actualizó: {modificado_por}")
 
-
-                cursor.execute("""
-
-
-                    INSERT INTO public.historial_equipo 
-
-
-                    (codigo_equipo, fecha, folio_vpro, id_empleado, tipo_evento, descripcion, costo_asociado, estado_final, departamento)
-
-
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s);
-
-
-                """, (
-
-
-                    cod_equipo,
-
-
-                    datetime.date.today(),
-
-
-                    folio_ref,
-
-
-                    encargado or "TALLER",
-
-
-                    f"AVANCE_TALLER_{nueva_etapa}",
-
-
-                    notas,
-
-
-                    float(costo or 0.0),
-
-
-                    f"ETAPA_{nueva_etapa}",
-
-
-                    "TALLER"
-
-
-                ))
+            cursor.execute("""
+                INSERT INTO public.historial_equipo 
+                (codigo_equipo, fecha, folio_vpro, id_empleado, tipo_evento, descripcion, costo_asociado, estado_final, departamento)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s);
+            """, (
+                cod_equipo,
+                datetime.date.today(),
+                folio_ref,
+                id_modifico,
+                f"AVANCE_TALLER_{nueva_etapa}",
+                " | ".join(partes_hist),
+                float(costo or 0.0),
+                f"ETAPA_{nueva_etapa}",
+                "TALLER"
+            ))
 
 
 
@@ -2209,6 +2192,94 @@ def cambiar_etapa_taller(payload: dict):
 
 
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/api/inventario/mantenimiento/resumen-supervision")
+def obtener_resumen_supervision_taller():
+    """Devuelve resumen compacto para Dirección/Productores/Coordinación: activos en taller y recién liberados (48h)."""
+    try:
+        hoy = datetime.date.today()
+        with get_db_cursor("db_inventario", cursor_factory=RealDictCursor) as cursor:
+            cursor.execute("""
+                SELECT
+                    r.num_d_servicio AS ticket,
+                    r.equipo_n_reparacion AS id_equipo,
+                    COALESCE(i.descripcion, k.descripcion_inv_kits, r.equipo_n_reparacion) AS nombre_equipo,
+                    COALESCE(r.etapa_taller, 'DIAGNOSTICO') AS etapa,
+                    COALESCE(r.encargado_d_reparacion, 'Sin Asignar') AS encargado,
+                    COALESCE(r.area_q_pertenece, 'SISTEMAS') AS departamento,
+                    r.fecha_d_reporte AS fecha_reporte,
+                    r.fecha_prometida AS fecha_prometida,
+                    r.detalles_de_reparacion AS notas
+                FROM public.reparaciones r
+                LEFT JOIN public.inventario i ON (UPPER(TRIM(r.equipo_n_reparacion)) = UPPER(TRIM(i.codigo)) OR UPPER(TRIM(r.equipo_n_reparacion)) = UPPER(TRIM(i.descripcion)))
+                LEFT JOIN public.inventario_kits k ON (UPPER(TRIM(r.equipo_n_reparacion)) = UPPER(TRIM(k.codigo_inv_kits)) OR UPPER(TRIM(r.equipo_n_reparacion)) = UPPER(TRIM(k.descripcion_inv_kits)))
+                WHERE UPPER(COALESCE(r.estado_actual, '')) NOT IN ('RESUELTO', 'REPARADO', 'OK', 'BAJA DEFINITIVA', 'BAJA', 'CERRADO')
+                ORDER BY r.fecha_d_reporte DESC;
+            """)
+            en_taller_raw = cursor.fetchall()
+
+            cursor.execute("""
+                SELECT
+                    r.num_d_servicio AS ticket,
+                    r.equipo_n_reparacion AS id_equipo,
+                    COALESCE(i.descripcion, k.descripcion_inv_kits, r.equipo_n_reparacion) AS nombre_equipo,
+                    r.fecha_d_entrega AS fecha_entrega,
+                    COALESCE(r.recibe_equipo, r.encargado_d_reparacion, 'Taller') AS tecnico,
+                    COALESCE(r.estado_actual, 'RESUELTO') AS estado
+                FROM public.reparaciones r
+                LEFT JOIN public.inventario i ON (UPPER(TRIM(r.equipo_n_reparacion)) = UPPER(TRIM(i.codigo)) OR UPPER(TRIM(r.equipo_n_reparacion)) = UPPER(TRIM(i.descripcion)))
+                LEFT JOIN public.inventario_kits k ON (UPPER(TRIM(r.equipo_n_reparacion)) = UPPER(TRIM(k.codigo_inv_kits)) OR UPPER(TRIM(r.equipo_n_reparacion)) = UPPER(TRIM(k.descripcion_inv_kits)))
+                WHERE UPPER(COALESCE(r.estado_actual, '')) IN ('RESUELTO', 'REPARADO', 'OK')
+                  AND r.fecha_d_entrega >= CURRENT_DATE - INTERVAL '2 days'
+                ORDER BY r.fecha_d_entrega DESC, r.num_d_servicio DESC;
+            """)
+            liberados_raw = cursor.fetchall()
+
+        en_taller = []
+        vistos = set()
+        for r in en_taller_raw:
+            t_id = str(r.get("ticket") or "").strip()
+            if t_id in vistos:
+                continue
+            vistos.add(t_id)
+            notas_raw = str(r.get("notas") or "").strip()
+            ultima_nota = notas_raw.splitlines()[0].strip() if notas_raw else ""
+            f_rep = r.get("fecha_reporte")
+            en_taller.append({
+                "ticket": t_id,
+                "id_equipo": r.get("id_equipo"),
+                "nombre_equipo": r.get("nombre_equipo"),
+                "etapa": r.get("etapa"),
+                "encargado": r.get("encargado"),
+                "departamento": r.get("departamento"),
+                "dias_en_taller": (hoy - f_rep).days if f_rep else 0,
+                "fecha_prometida": str(r.get("fecha_prometida")) if r.get("fecha_prometida") else "",
+                "ultima_nota": ultima_nota
+            })
+
+        recien_liberados = []
+        vistos_lib = set()
+        for r in liberados_raw:
+            t_id = str(r.get("ticket") or "").strip()
+            if t_id in vistos_lib:
+                continue
+            vistos_lib.add(t_id)
+            recien_liberados.append({
+                "ticket": t_id,
+                "id_equipo": r.get("id_equipo"),
+                "nombre_equipo": r.get("nombre_equipo"),
+                "fecha_entrega": str(r.get("fecha_entrega")) if r.get("fecha_entrega") else "",
+                "tecnico": r.get("tecnico"),
+                "estado": r.get("estado")
+            })
+
+        return {
+            "en_taller": en_taller,
+            "recien_liberados": recien_liberados
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error en resumen de supervisión: {str(e)}")
 
 
 

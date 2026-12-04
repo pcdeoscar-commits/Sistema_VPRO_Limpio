@@ -199,10 +199,11 @@ async function cargarDatosInicio() {
             const esCoordOProductor = esCoordinador || esProductor;
 
             const esJefeDanos = esAdminRH || esProductor || ['203'].includes(idUser);
+            const esSupervisionTaller = esAdminRH || esCoordOProductor || ['203'].includes(idUser);
             const esSeguimientoMantenimiento = true;
 
             // Lanzar todas las peticiones en paralelo
-            const [resTrans, resCheck, resAlertas, resVac, resGastos, resPermisosPend, resDanosTodos, resOpsSinConv, resMisPermisos, resAclaracionesPend, resSoporteTI] = await Promise.allSettled([
+            const [resTrans, resCheck, resAlertas, resVac, resGastos, resPermisosPend, resDanosTodos, resOpsSinConv, resMisPermisos, resAclaracionesPend, resSoporteTI, resResumenTaller] = await Promise.allSettled([
             fetch(`${API_URL}/api/transferencias/pendientes_notificacion/${idEmp}`),
             fetch(`${API_URL}/api/checkout/pendientes/${idEmp}/${encodeURIComponent(usuarioLogueado.nombre_completo || usuarioLogueado.nombre || '')}?rol=${encodeURIComponent(rolUser)}`),
             fetch(`${API_URL}/api/rh/alertas?id_empleado=${idEmp}`),
@@ -213,7 +214,8 @@ async function cargarDatosInicio() {
             esCoordOProductor ? fetch(`${API_URL}/api/eventos/pendientes-convocados`) : Promise.resolve({ ok: false }),
             fetch(`${API_URL}/api/rh/permisos?id_empleado=${idEmp}`),
             esAdminRH ? fetch(`${API_URL}/api/asistencia/aclaraciones?estatus=PENDIENTE`) : Promise.resolve({ ok: false }),
-            idUser === '202' ? fetch(`${API_URL}/api/inventario/soporte-ti/pendientes?id_empleado=${encodeURIComponent(idUser)}`) : Promise.resolve({ ok: false })
+            idUser === '202' ? fetch(`${API_URL}/api/inventario/soporte-ti/pendientes?id_empleado=${encodeURIComponent(idUser)}`) : Promise.resolve({ ok: false }),
+            esSupervisionTaller ? fetch(`${API_URL}/api/inventario/mantenimiento/resumen-supervision`) : Promise.resolve({ ok: false })
         ]);
 
         let soporteTIData = { total: 0, total_preventivos: 0, total_reparaciones: 0, preventivos: [], reparaciones: [] };
@@ -478,6 +480,76 @@ async function cargarDatosInicio() {
                 }
             }
         } catch(e) { console.error('Danos seguimiento notif:', e); }
+
+        // ── 📡 AVISO COMPACTO DE SUPERVISIÓN (Dirección / Productores / Coordinador) ──
+        try {
+            if (esSupervisionTaller && resResumenTaller?.status === 'fulfilled' && resResumenTaller.value.ok) {
+                const resumen = await resResumenTaller.value.json();
+                const enTaller = Array.isArray(resumen.en_taller) ? resumen.en_taller : [];
+                const liberados = Array.isArray(resumen.recien_liberados) ? resumen.recien_liberados : [];
+                const itemsSupervision = [
+                    ...enTaller.map(x => ({ ...x, _tipoResumen: 'EN_TALLER' })),
+                    ...liberados.map(x => ({ ...x, _tipoResumen: 'LIBERADO' }))
+                ];
+
+                if (itemsSupervision.length > 0) {
+                    const partesBadge = [];
+                    if (enTaller.length > 0) partesBadge.push(`🔴 ${enTaller.length} en taller`);
+                    if (liberados.length > 0) partesBadge.push(`✅ ${liberados.length} liberado${liberados.length > 1 ? 's' : ''}`);
+
+                    const etiquetasEtapa = {
+                        'DIAGNOSTICO': 'Diagnóstico',
+                        'ESPERA_REFACCION': 'Espera Refacción',
+                        'EN_REPARACION': 'En Reparación',
+                        'CONTROL_CALIDAD': 'Control de Calidad'
+                    };
+
+                    gruposHtml.push(buildDropdownCard({
+                        icon: 'ph-traffic-signal',
+                        color: enTaller.length > 0 ? '#b45309' : '#15803d',
+                        bg: '#f8fafc',
+                        border: enTaller.length > 0 ? '#f59e0b' : '#22c55e',
+                        titulo: '📋 Estatus de Activos en Taller y Liberaciones (Solo Consulta)',
+                        badge: partesBadge.join(' • '),
+                        badgeColor: enTaller.length > 0 ? '#d97706' : '#16a34a',
+                        defaultOpen: false,
+                        items: itemsSupervision,
+                        renderItem: (it) => {
+                            if (it._tipoResumen === 'LIBERADO') {
+                                return `
+                                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 12px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:7px; margin-bottom:6px; font-size:12px; flex-wrap:wrap;">
+                                        <div>
+                                            <span style="font-weight:800; color:#15803d;">✅ LIBERADO (OK)</span>
+                                            <b style="color:#0f172a; margin-left:6px;">${it.nombre_equipo || it.id_equipo}</b>
+                                            <span style="font-family:monospace; font-size:11px; color:#2563eb; margin-left:4px;">[${it.id_equipo}]</span>
+                                            <span style="color:#475569; margin-left:6px;">• Disponible para OPs (Liberó: <b>${it.tecnico || 'Taller'}</b> • ${it.fecha_entrega || 'Hoy'})</span>
+                                        </div>
+                                    </div>
+                                `;
+                            }
+                            const etapaLbl = etiquetasEtapa[it.etapa] || it.etapa;
+                            const notaTxt = it.ultima_nota ? ` • 📝 ${it.ultima_nota}` : '';
+                            const fechaTxt = it.fecha_prometida ? ` • 📅 Entrega est.: <b>${it.fecha_prometida}</b>` : '';
+                            return `
+                                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 12px; background:white; border:1px solid #e2e8f0; border-radius:7px; margin-bottom:6px; font-size:12px; flex-wrap:wrap;">
+                                    <div style="flex:1; min-width:220px;">
+                                        <span style="font-weight:800; color:#b91c1c;">🔴 FUERA DE SERVICIO</span>
+                                        <b style="color:#0f172a; margin-left:6px;">${it.nombre_equipo || it.id_equipo}</b>
+                                        <span style="font-family:monospace; font-size:11px; color:#2563eb; margin-left:4px;">[${it.id_equipo}]</span>
+                                        <div style="color:#475569; font-size:11.5px; margin-top:2px;">
+                                            Etapa: <b>${etapaLbl}</b> • En manos de: <b style="color:#1e40af;">${it.encargado || 'Sin Asignar'}</b> (${it.dias_en_taller || 0}d)${fechaTxt}${notaTxt}
+                                        </div>
+                                    </div>
+                                    <button type="button" onclick="irASeguimientoTaller('${it.id_equipo}', '${it.ticket}')" style="background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; padding:5px 10px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer;">
+                                        Ver Expediente
+                                    </button>
+                                </div>
+                            `;
+                        }
+                    }));
+                }
+            }
+        } catch(e) { console.error('Resumen supervision taller:', e); }
 
         // ── B. OPs convocadas (Checkout e Incidencias por Color) ─────────
         try {

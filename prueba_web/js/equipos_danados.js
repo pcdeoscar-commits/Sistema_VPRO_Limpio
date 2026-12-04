@@ -298,6 +298,15 @@ function generarTarjetaKanbanHTML(t) {
             ${t.encargado && t.encargado !== 'Sin Asignar' ? `
             <div style="font-size: 10.5px; color: #1e40af; background: #eff6ff; border: 1px solid #dbeafe; padding: 3px 7px; border-radius: 5px; margin-top: 6px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="Responsable asignado: ${escaparHTMLSeguro(t.encargado)}">
                 🎯 Atiende: ${escaparHTMLSeguro(t.encargado)}
+            </div>` : `
+            <div style="font-size: 10.5px; color: #9a3412; background: #fff7ed; border: 1px solid #fed7aa; padding: 3px 7px; border-radius: 5px; margin-top: 6px; font-weight: 700;">
+                📥 Sin asignar (haz clic en el título para asignar)
+            </div>`}
+
+            ${(t.ultima_nota || t.fecha_prometida) ? `
+            <div style="font-size: 10.5px; color: #334155; background: #f8fafc; border: 1px solid #e2e8f0; padding: 4px 7px; border-radius: 5px; margin-top: 5px; line-height: 1.3;">
+                ${t.ultima_nota ? `<div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escaparHTMLSeguro(t.ultima_nota)}">📝 ${escaparHTMLSeguro(t.ultima_nota)}</div>` : ''}
+                ${t.fecha_prometida ? `<div style="color: #0369a1; font-weight: 700; margin-top: 2px;">📅 Entrega est.: ${escaparHTMLSeguro(t.fecha_prometida)}</div>` : ''}
             </div>` : ''}
 
             ${t.tiene_evidencia ? `
@@ -326,20 +335,54 @@ function filtrarKanbanEnVivo() {
     aplicarFiltrosKanban();
 }
 
+function esSupervisorTaller() {
+    if (typeof usuarioLogueado === "undefined" || !usuarioLogueado) return false;
+    const rol = String(usuarioLogueado.rol || "").toUpperCase();
+    const puesto = String(usuarioLogueado.puesto || "").toUpperCase();
+    const nom = normalizarTextoBusqueda(usuarioLogueado.nombre_completo || usuarioLogueado.nombre || "");
+    const id = String(usuarioLogueado.id_empleado || "").trim();
+    return rol.includes("ADMIN") || rol.includes("PRODUCTOR") || rol.includes("COORDINADOR") || rol.includes("COORDINACION") ||
+           puesto.includes("ADMIN") || puesto.includes("PRODUCTOR") || puesto.includes("COORDINADOR") ||
+           nom.includes("villar") || nom.includes("vilar") || nom.includes("agundez") ||
+           ["201", "203", "124", "107", "119", "101", "102"].includes(id);
+}
+
 function aplicarFiltrosKanban() {
     if (!datosKanbanCache) return;
     const termino = document.getElementById("buscar-kanban-filtro")?.value || "";
     const areaSel = (document.getElementById("filtro-kanban-seguimiento")?.value || "TODAS").toUpperCase();
-    const t = normalizarTextoBusqueda(termino);
+    const selectModo = document.getElementById("filtro-kanban-modo");
+    const puedeSupervisar = esSupervisorTaller();
 
-    if (!t && areaSel === "TODAS") {
-        renderizarColumnasKanban(datosKanbanCache);
-        return;
+    if (selectModo) {
+        const optTodos = selectModo.querySelector('option[value="TODOS"]');
+        if (optTodos) optTodos.style.display = puedeSupervisar ? "" : "none";
+        if (!puedeSupervisar && selectModo.value === "TODOS") {
+            selectModo.value = "MIS_ASIGNADOS";
+        }
     }
 
+    const modoSel = selectModo?.value || "MIS_ASIGNADOS";
+    const t = normalizarTextoBusqueda(termino);
+    const miNombreNorm = normalizarTextoBusqueda(usuarioLogueado?.nombre_completo || usuarioLogueado?.nombre || "");
+    const miId = String(usuarioLogueado?.id_empleado || "").trim();
+
+    let totalVisibles = 0;
     const filtrado = {};
     for (const etapa in datosKanbanCache) {
         filtrado[etapa] = datosKanbanCache[etapa].filter(item => {
+            const encNorm = normalizarTextoBusqueda(item.encargado || "");
+            const sinAsignar = !encNorm || encNorm === "sin asignar";
+
+            if (modoSel === "MIS_ASIGNADOS") {
+                if (sinAsignar) return false;
+                const coincideNombre = miNombreNorm && (encNorm === miNombreNorm || encNorm.includes(miNombreNorm) || miNombreNorm.includes(encNorm));
+                const coincideId = miId && encNorm === miId;
+                if (!coincideNombre && !coincideId) return false;
+            } else if (modoSel === "SIN_ASIGNAR") {
+                if (!sinAsignar) return false;
+            }
+
             const depto = (item.departamento || "SISTEMAS").toUpperCase();
             if (areaSel !== "TODAS") {
                 if (areaSel === "ADMINISTRACION" && !depto.includes("ADMIN")) return false;
@@ -351,14 +394,61 @@ function aplicarFiltrosKanban() {
             const equipo = normalizarTextoBusqueda(item.nombre_equipo);
             const id = normalizarTextoBusqueda(item.id_equipo);
             const rep = normalizarTextoBusqueda(item.reporto);
+            const enc = normalizarTextoBusqueda(item.encargado);
             const falla = normalizarTextoBusqueda(item.falla);
-            return ticket.includes(t) || equipo.includes(t) || id.includes(t) || rep.includes(t) || falla.includes(t);
+            return ticket.includes(t) || equipo.includes(t) || id.includes(t) || rep.includes(t) || enc.includes(t) || falla.includes(t);
         });
+        totalVisibles += filtrado[etapa].length;
     }
+
+    const badgeTotal = document.getElementById("badge-kanban-total");
+    if (badgeTotal) badgeTotal.innerText = totalVisibles;
     renderizarColumnasKanban(filtrado);
 }
 
 async function moverTicketEtapa(numServicio, nuevaEtapa) {
+    const etiquetas = {
+        "DIAGNOSTICO": "🟡 Diagnóstico",
+        "ESPERA_REFACCION": "🟠 Espera de Refacción / Presupuesto",
+        "EN_REPARACION": "🔵 En Taller / Reparación",
+        "CONTROL_CALIDAD": "🟣 Control de Calidad (QC)"
+    };
+    let notaAvance = "";
+    let fechaPromesa = "";
+
+    if (typeof Swal !== "undefined") {
+        const { value: formValues, isConfirmed } = await Swal.fire({
+            title: `Mover #${numServicio}`,
+            html: `
+                <div style="text-align:left; font-size:13px;">
+                    <div style="margin-bottom:10px; color:#475569;">Nueva etapa: <b>${etiquetas[nuevaEtapa] || nuevaEtapa}</b></div>
+                    <label style="display:block; font-weight:700; color:#1e293b; margin-bottom:4px;">📝 Nota de avance / seguimiento (opcional):</label>
+                    <input id="swal-kanban-nota" class="swal2-input" style="margin:0 0 12px 0; width:100%; font-size:13px;" placeholder="Ej. Se entregó a Dany; lo entregan en 3 días...">
+                    <label style="display:block; font-weight:700; color:#1e293b; margin-bottom:4px;">📅 Fecha estimada de entrega (opcional):</label>
+                    <input id="swal-kanban-fecha" type="date" class="swal2-input" style="margin:0; width:100%; font-size:13px;">
+                </div>
+            `,
+            showCancelButton: true,
+            confirmButtonText: "Confirmar cambio",
+            cancelButtonText: "Cancelar",
+            confirmButtonColor: "#2563eb",
+            preConfirm: () => ({
+                nota: document.getElementById("swal-kanban-nota")?.value?.trim() || "",
+                fecha: document.getElementById("swal-kanban-fecha")?.value || ""
+            })
+        });
+        if (!isConfirmed) return;
+        notaAvance = formValues?.nota || "";
+        fechaPromesa = formValues?.fecha || "";
+    }
+
+    const modPor = (typeof usuarioLogueado !== "undefined" && usuarioLogueado)
+        ? (usuarioLogueado.nombre_completo || usuarioLogueado.nombre || usuarioLogueado.id_empleado || "TALLER")
+        : "TALLER";
+    const idMod = (typeof usuarioLogueado !== "undefined" && usuarioLogueado && usuarioLogueado.id_empleado)
+        ? String(usuarioLogueado.id_empleado)
+        : modPor;
+
     try {
         const res = await fetch(`${API_URL}/api/inventario/mantenimiento/cambiar-etapa`, {
             method: "POST",
@@ -366,12 +456,16 @@ async function moverTicketEtapa(numServicio, nuevaEtapa) {
             body: JSON.stringify({
                 num_servicio: numServicio,
                 nueva_etapa: nuevaEtapa,
-                encargado: usuarioLogueado?.nombre || "TALLER"
+                notas: notaAvance || undefined,
+                fecha_prometida: fechaPromesa || undefined,
+                modificado_por: modPor,
+                id_modifico: idMod
             })
         });
 
         if (res.ok) {
             await cargarTableroKanban();
+            if (typeof cargarDatosInicio === "function") cargarDatosInicio();
         } else {
             const err = await res.json();
             alert(`❌ Error al mover ticket: ${err.detail || 'Operación fallida'}`);

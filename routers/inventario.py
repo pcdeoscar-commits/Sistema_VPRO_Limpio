@@ -282,7 +282,8 @@ def obtener_inventario_kits():
 @router.get("/api/inventario/radar-danos")
 def obtener_radar_danos(
     id_empleado: Optional[str] = Query(None, description="ID del empleado que consulta"),
-    rol: Optional[str] = Query(None, description="Rol del usuario que consulta")
+    rol: Optional[str] = Query(None, description="Rol del usuario que consulta"),
+    solo_asignados: bool = Query(False, description="En Dashboard de Inicio, si el ticket tiene encargado asignado solo se muestra a ese encargado")
 ):
 
 
@@ -433,13 +434,14 @@ def obtener_radar_danos(
                 servicios_vistos.add(num_serv)
 
             # Filtro de visibilidad:
-            # Los roles PRODUCTOR, ADMIN o Dirección ven todo.
-            # Los demás empleados ven los equipos que reportaron O los que tienen asignados para seguimiento.
+            # - Si solo_asignados=True (Dashboard de Inicio) y el ticket ya tiene una persona asignada,
+            #   ÚNICAMENTE esa persona lo ve en su Inicio.
+            # - Si no tiene persona asignada (Sin Asignar), lo ven ADMIN/PRODUCTOR/Dirección o el reportante.
             rol_upper = str(rol or "").upper().strip()
             id_consultante = str(id_empleado or "").strip()
             es_jefe = any(jefe in rol_upper for jefe in ["ADMIN", "PRODUCTOR"]) or any(jefe in id_consultante for jefe in ["203"])
 
-            if not es_jefe and id_consultante:
+            if id_consultante:
                 import unicodedata
                 def _norm_txt(s):
                     return "".join(
@@ -448,18 +450,23 @@ def obtener_radar_danos(
                     ).upper().strip()
 
                 encargado_norm = _norm_txt(fila_limpia.get("ENCARGADO", ""))
+                tiene_encargado = bool(encargado_norm and encargado_norm not in ("SIN ASIGNAR", "NONE", "NULL"))
                 nombre_consultante_norm = _norm_txt(mapa_empleados.get(id_consultante, ""))
                 es_asignado_a_mi = bool(
-                    encargado_norm
-                    and encargado_norm not in ("SIN ASIGNAR", "NONE", "NULL")
+                    tiene_encargado
                     and (
                         id_consultante == encargado_norm
                         or (nombre_consultante_norm and nombre_consultante_norm == encargado_norm)
                         or (nombre_consultante_norm and nombre_consultante_norm in encargado_norm)
                     )
                 )
-                if id_extraido != id_consultante and not es_asignado_a_mi:
-                    continue
+
+                if solo_asignados and tiene_encargado:
+                    if not es_asignado_a_mi:
+                        continue
+                elif not es_jefe:
+                    if id_extraido != id_consultante and not es_asignado_a_mi:
+                        continue
 
             resultados_finales.append(fila_limpia)
 

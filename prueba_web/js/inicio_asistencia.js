@@ -209,7 +209,7 @@ async function cargarDatosInicio() {
             fetch(`${API_URL}/api/rh/vacaciones/${idEmp}`),
             fetch(`${API_URL}/api/gastos/pendientes-auditoria`),
             esAdminRH ? fetch(`${API_URL}/api/rh/permisos/pendientes`) : Promise.resolve({ ok: false }),
-            esSeguimientoMantenimiento ? fetch(`${API_URL}/api/inventario/radar-danos?id_empleado=${encodeURIComponent(idEmp)}&rol=${encodeURIComponent(rolUser)}`) : Promise.resolve({ ok: false }),
+            esSeguimientoMantenimiento ? fetch(`${API_URL}/api/inventario/radar-danos?id_empleado=${encodeURIComponent(idEmp)}&rol=${encodeURIComponent(rolUser)}&solo_asignados=true`) : Promise.resolve({ ok: false }),
             esCoordOProductor ? fetch(`${API_URL}/api/eventos/pendientes-convocados`) : Promise.resolve({ ok: false }),
             fetch(`${API_URL}/api/rh/permisos?id_empleado=${idEmp}`),
             esAdminRH ? fetch(`${API_URL}/api/asistencia/aclaraciones?estatus=PENDIENTE`) : Promise.resolve({ ok: false }),

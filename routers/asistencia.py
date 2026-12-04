@@ -1142,8 +1142,8 @@ def registrar_tarjetazo_asistencia(payload: ChecadaPayload):
                         h_sal_auto = "14:00:00"
                         obs_auto = f"Salida matutina ajustada auto 14:00 (omisión detectada al checar entrada vesp {hora_str[:5]})"
 
-                        # 2. Evaluar puntualidad vespertina contra la OP de la tarde (si aplica)
-                        if op_vesp and h_target_vesp:
+                        # 2. Evaluar puntualidad vespertina contra la OP de la tarde (solo si el llamado es vespertino >= 13:00)
+                        if op_vesp and h_target_vesp and h_target_vesp >= datetime.time(13, 0):
                             folio_op = str(op_vesp.get("folio") or op_vesp.get("id_evento") or "").strip()
                             nom_ev = reparar_mojibake(op_vesp.get("nombre_evento") or "Evento VPRO")
                             h_target_str = h_target_vesp.strftime("%H:%M")
@@ -1203,9 +1203,9 @@ def registrar_tarjetazo_asistencia(payload: ChecadaPayload):
                         conn.execute(text("UPDATE public.control_asistencia SET hora_salida = CAST(:hora AS time) WHERE id_registro = :id"), {"hora": hora_str, "id": id_reg})
                         return {"status": "SUCCESS", "mensaje": "✅ SALIDA MATUTINA REGISTRADA"}
             elif registro_hoy["hora_salida"] is not None and registro_hoy.get("hora_entrada_v") is None:
-                # 🎯 Checada normal de regreso de comida / entrada vespertina: vincular OP de la tarde si existe
+                # 🎯 Checada normal de regreso de comida / entrada vespertina: vincular OP solo si su llamado es vespertino (>= 13:00)
                 op_vesp, h_target_vesp, tipo_vesp = resolver_llamado_op_empleado(nom_emp, ahora.date(), ahora.time())
-                if op_vesp and h_target_vesp:
+                if op_vesp and h_target_vesp and h_target_vesp >= datetime.time(13, 0):
                     folio_op = str(op_vesp.get("folio") or op_vesp.get("id_evento") or "").strip()
                     nom_ev = reparar_mojibake(op_vesp.get("nombre_evento") or "Evento VPRO")
                     h_target_str = h_target_vesp.strftime("%H:%M")

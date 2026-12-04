@@ -486,6 +486,7 @@ def obtener_pendientes_soporte_ti(
                     r.estado_actual AS "ESTADO",
                     r.descripcion_del_dano AS "FALLA",
                     r.folio_vpro AS "FOLIO",
+                    COALESCE(r.encargado_d_reparacion, 'Sin Asignar') AS "ENCARGADO",
                     CASE
                         WHEN UPPER(COALESCE(r.tipo_mantenimiento, '')) = 'PREVENTIVO'
                           OR UPPER(COALESCE(r.folio_vpro, '')) = 'RUTINA_PREVENTIVA'
@@ -528,8 +529,22 @@ def obtener_pendientes_soporte_ti(
                         "DIAS_RESTANTES": 0
                     })
                 else:
-                    # Reparación asignada a SISTEMAS o reportada por este usuario
-                    if depto_upper == "SISTEMAS" or (id_rep and id_rep == id_emp):
+                    # Reparación asignada a este usuario (por encargado explícito o por área SISTEMAS)
+                    encargado_raw = str(row.get("ENCARGADO") or "Sin Asignar").strip()
+                    encargado_upper = encargado_raw.upper()
+                    tiene_encargado_especifico = encargado_upper not in ("", "SIN ASIGNAR", "NONE", "NULL")
+                    nombre_emp_actual = str(mapa_empleados.get(id_emp, "") or "").upper().strip()
+
+                    if tiene_encargado_especifico:
+                        es_para_este_usuario = (
+                            id_emp in encargado_upper
+                            or (nombre_emp_actual and nombre_emp_actual in encargado_upper)
+                            or (id_emp == "202" and "EDGAR" in encargado_upper)
+                        )
+                    else:
+                        es_para_este_usuario = (depto_upper == "SISTEMAS" or (id_rep and id_rep == id_emp))
+
+                    if es_para_este_usuario:
                         reparaciones.append({
                             "CODIGO": row.get("ID"),
                             "EQUIPO": row.get("EQUIPO"),
@@ -538,6 +553,7 @@ def obtener_pendientes_soporte_ti(
                             "FALLA": row.get("FALLA") or "Sin detalle registrado",
                             "FECHA": str(row.get("FECHA_REPORTE") or ""),
                             "DEPARTAMENTO": row.get("DEPARTAMENTO") or "SISTEMAS",
+                            "ENCARGADO": encargado_raw,
                             "REPORTÓ": nombre_rep
                         })
 
@@ -584,6 +600,79 @@ def obtener_pendientes_soporte_ti(
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error en Soporte TI pendientes: {str(e)}")
+
+
+@router.get("/api/inventario/mantenimiento/ticket/{num_servicio}")
+def obtener_detalle_ticket_taller(num_servicio: str):
+    """Devuelve la clasificación y responsable actual de un ticket en taller."""
+    try:
+        with get_db_cursor("db_inventario", cursor_factory=RealDictCursor) as cursor:
+            cursor.execute("""
+                SELECT
+                    num_d_servicio AS ticket,
+                    COALESCE(area_q_pertenece, 'SISTEMAS') AS departamento,
+                    COALESCE(encargado_d_reparacion, 'Sin Asignar') AS encargado,
+                    CASE
+                        WHEN UPPER(COALESCE(tipo_mantenimiento, '')) = 'PREVENTIVO'
+                          OR UPPER(COALESCE(folio_vpro, '')) = 'RUTINA_PREVENTIVA'
+                          OR UPPER(COALESCE(num_d_servicio, '')) LIKE 'REP-PRV-%%'
+                        THEN 'PREVENTIVO'
+                        ELSE 'CORRECTIVO'
+                    END AS tipo_mantenimiento,
+                    estado_actual AS estado
+                FROM public.reparaciones
+                WHERE TRIM(num_d_servicio) = TRIM(%s)
+                LIMIT 1;
+            """, (num_servicio,))
+            row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Ticket no encontrado")
+        return dict(row)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error consultando ticket: {str(e)}")
+
+
+@router.post("/api/inventario/mantenimiento/reasignar")
+def reasignar_ticket_taller(payload: dict):
+    """Permite modificar el área, la persona encargada del seguimiento y el tipo de un ticket reportado."""
+    num_servicio = str(payload.get("num_servicio", "")).strip()
+    departamento = str(payload.get("departamento", "SISTEMAS")).upper().strip() or "SISTEMAS"
+    encargado = str(payload.get("encargado", "Sin Asignar")).strip() or "Sin Asignar"
+    tipo_mantenimiento = str(payload.get("tipo_mantenimiento", "CORRECTIVO")).upper().strip()
+    if tipo_mantenimiento not in ("CORRECTIVO", "PREVENTIVO"):
+        tipo_mantenimiento = "CORRECTIVO"
+
+    if not num_servicio:
+        raise HTTPException(status_code=400, detail="Falta num_servicio")
+
+    try:
+        with get_db_cursor("db_inventario", cursor_factory=RealDictCursor) as cursor:
+            cursor.execute("""
+                UPDATE public.reparaciones
+                SET area_q_pertenece = %s,
+                    encargado_d_reparacion = %s,
+                    tipo_mantenimiento = %s
+                WHERE TRIM(num_d_servicio) = TRIM(%s)
+                RETURNING num_d_servicio;
+            """, (departamento, encargado, tipo_mantenimiento, num_servicio))
+            updated = cursor.fetchone()
+
+        if not updated:
+            raise HTTPException(status_code=404, detail=f"No se encontró el ticket {num_servicio}")
+
+        return {
+            "status": "ok",
+            "ticket": num_servicio,
+            "departamento": departamento,
+            "encargado": encargado,
+            "tipo_mantenimiento": tipo_mantenimiento
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error reasignando ticket: {str(e)}")
 
 
 

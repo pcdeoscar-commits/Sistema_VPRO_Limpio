@@ -295,6 +295,10 @@ function generarTarjetaKanbanHTML(t) {
                     👤 ${reporto}
                 </span>
             </div>
+            ${t.encargado && t.encargado !== 'Sin Asignar' ? `
+            <div style="font-size: 10.5px; color: #1e40af; background: #eff6ff; border: 1px solid #dbeafe; padding: 3px 7px; border-radius: 5px; margin-top: 6px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="Responsable asignado: ${escaparHTMLSeguro(t.encargado)}">
+                🎯 Atiende: ${escaparHTMLSeguro(t.encargado)}
+            </div>` : ''}
 
             ${t.tiene_evidencia ? `
             <div style="margin-top: 8px;">
@@ -1476,9 +1480,11 @@ async function abrirExpedienteEquipoModal(codId, nombreEquipo, numServicio) {
         }
 
         // Si no se pasó numServicio explícito pero hay tickets en el historial, autoseleccionar el más reciente
-        if (!numServicio) {
+        let ticketActivo = numServicio || '';
+        if (!ticketActivo) {
             const primerTicket = historial.find(h => h.folio_vpro && String(h.folio_vpro).startsWith("REP-"));
             if (primerTicket) {
+                ticketActivo = primerTicket.folio_vpro;
                 cargarChatTicketDesdeHistorial(primerTicket.folio_vpro, codId);
             }
         }
@@ -1486,6 +1492,8 @@ async function abrirExpedienteEquipoModal(codId, nombreEquipo, numServicio) {
         const costoTotal = historial.reduce((acc, h) => acc + (parseFloat(h.costo_asociado) || 0), 0);
 
         contenido.innerHTML = `
+            <div id="contenedor-reasignacion-ticket" style="margin-bottom: 12px;"></div>
+
             <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
                 <div>
                     <span style="font-size: 11.5px; color: #64748b; font-weight: 600;">TOTAL DE ENTRADAS CLÍNICAS:</span>
@@ -1545,6 +1553,10 @@ async function abrirExpedienteEquipoModal(codId, nombreEquipo, numServicio) {
             </div>
         `;
 
+        if (ticketActivo) {
+            cargarControlReasignacionTicket(ticketActivo, codId, nombreEquipo);
+        }
+
         if (numServicio && footerAcciones) {
             footerAcciones.innerHTML = `
                 <button type="button" onclick="verEvidenciaFotoDano('', '${escaparHTMLSeguro(codId)}', '${escaparHTMLSeguro(numServicio)}')" style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 8px 14px; border-radius: 6px; font-weight: 700; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
@@ -1563,6 +1575,139 @@ async function abrirExpedienteEquipoModal(codId, nombreEquipo, numServicio) {
                 Error al consultar expediente: ${err.message}
             </div>
         `;
+    }
+}
+
+async function cargarControlReasignacionTicket(numServicio, codId, nombreEquipo) {
+    const cont = document.getElementById("contenedor-reasignacion-ticket");
+    if (!cont || !numServicio) return;
+
+    try {
+        const [resTicket, resEmp] = await Promise.all([
+            fetch(`${API_URL}/api/inventario/mantenimiento/ticket/${encodeURIComponent(numServicio)}`),
+            window._empleadosTallerCache
+                ? Promise.resolve({ ok: true, json: async () => window._empleadosTallerCache })
+                : fetch(`${API_URL}/api/empleados`)
+        ]);
+
+        if (!resTicket.ok) return;
+        const ticket = await resTicket.json();
+        let empleados = [];
+        if (resEmp.ok) {
+            const empData = await resEmp.json();
+            empleados = Array.isArray(empData) ? empData : (empData?.empleados || []);
+            window._empleadosTallerCache = empleados;
+        }
+
+        const areaActual = (ticket.departamento || "SISTEMAS").toUpperCase().trim();
+        const encargadoActual = (ticket.encargado || "Sin Asignar").trim();
+        const tipoActual = (ticket.tipo_mantenimiento || "CORRECTIVO").toUpperCase().trim();
+
+        const areasOpciones = [
+            { val: "SISTEMAS", label: "🖥️ Sistemas (Cómputo / Equipo)" },
+            { val: "ADMINISTRACION", label: "🏢 Administración (Autos / Oficina)" },
+            { val: "PRODUCTOR", label: "🎬 Productor" },
+            { val: "OPERACIONES", label: "⚙️ Operaciones" }
+        ];
+        if (areaActual && !areasOpciones.some(a => a.val === areaActual)) {
+            areasOpciones.push({ val: areaActual, label: `📌 ${areaActual}` });
+        }
+
+        const opcionesEmpleados = [
+            `<option value="Sin Asignar" ${encargadoActual === "Sin Asignar" ? "selected" : ""}>— Sin asignar (según área) —</option>`,
+            ...empleados
+                .filter(e => e && (e.nombre || e.nombre_completo))
+                .sort((a, b) => String(a.nombre || a.nombre_completo).localeCompare(String(b.nombre || b.nombre_completo)))
+                .map(e => {
+                    const nom = String(e.nombre || e.nombre_completo).trim();
+                    const sel = nom.toUpperCase() === encargadoActual.toUpperCase() ? "selected" : "";
+                    return `<option value="${escaparHTMLSeguro(nom)}" ${sel}>${escaparHTMLSeguro(nom)}</option>`;
+                })
+        ].join("");
+
+        cont.innerHTML = `
+            <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px 14px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
+                    <span style="font-size: 12px; font-weight: 800; color: #1e3a8a;">
+                        🎯 Clasificación y Seguimiento del Ticket #${escaparHTMLSeguro(numServicio)}
+                    </span>
+                    <span style="font-size: 11px; color: #3b82f6; font-weight: 600;">Modifica área, persona asignada o tipo</span>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 8px; align-items: end;">
+                    <div>
+                        <label style="display: block; font-size: 11px; font-weight: 700; color: #334155; margin-bottom: 3px;">Área a cargo:</label>
+                        <select id="exp-reasignar-area" style="width: 100%; padding: 7px 9px; border-radius: 6px; border: 1px solid #93c5fd; font-size: 12px; background: white; font-weight: 600;">
+                            ${areasOpciones.map(a => `<option value="${escaparHTMLSeguro(a.val)}" ${a.val === areaActual ? "selected" : ""}>${escaparHTMLSeguro(a.label)}</option>`).join("")}
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 11px; font-weight: 700; color: #334155; margin-bottom: 3px;">Persona asignada:</label>
+                        <select id="exp-reasignar-encargado" style="width: 100%; padding: 7px 9px; border-radius: 6px; border: 1px solid #93c5fd; font-size: 12px; background: white; font-weight: 600;">
+                            ${opcionesEmpleados}
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 11px; font-weight: 700; color: #334155; margin-bottom: 3px;">Tipo de ticket:</label>
+                        <select id="exp-reasignar-tipo" style="width: 100%; padding: 7px 9px; border-radius: 6px; border: 1px solid #93c5fd; font-size: 12px; background: white; font-weight: 600;">
+                            <option value="CORRECTIVO" ${tipoActual === "CORRECTIVO" ? "selected" : ""}>🔧 Correctivo (Daño/Falla)</option>
+                            <option value="PREVENTIVO" ${tipoActual === "PREVENTIVO" ? "selected" : ""}>🕒 Preventivo / Cosmético</option>
+                        </select>
+                    </div>
+                    <div>
+                        <button type="button" id="btn-guardar-reasignacion-taller" onclick="guardarReasignacionTicket('${escaparHTMLSeguro(numServicio)}')"
+                                style="width: 100%; background: #2563eb; color: white; border: none; padding: 8px 12px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px;">
+                            <i class="ph ph-floppy-disk"></i> Guardar Cambios
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+    } catch (e) {
+        console.warn("No se pudo cargar control de reasignación:", e);
+    }
+}
+
+async function guardarReasignacionTicket(numServicio) {
+    const area = document.getElementById("exp-reasignar-area")?.value || "SISTEMAS";
+    const encargado = document.getElementById("exp-reasignar-encargado")?.value || "Sin Asignar";
+    const tipo = document.getElementById("exp-reasignar-tipo")?.value || "CORRECTIVO";
+    const btn = document.getElementById("btn-guardar-reasignacion-taller");
+
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i class="ph ph-spinner ph-spin"></i> Guardando...`;
+    }
+
+    try {
+        const res = await fetch(`${API_URL}/api/inventario/mantenimiento/reasignar`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                num_servicio: numServicio,
+                departamento: area,
+                encargado: encargado,
+                tipo_mantenimiento: tipo
+            })
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${res.status}`);
+        }
+
+        if (typeof cargarTableroKanban === "function") {
+            await cargarTableroKanban();
+        }
+        if (typeof cargarInicio === "function") {
+            cargarInicio();
+        }
+        alert(`✅ Ticket #${numServicio} actualizado:\n• Área: ${area}\n• Atiende: ${encargado}\n• Tipo: ${tipo}`);
+    } catch (e) {
+        alert(`❌ Error al reasignar ticket: ${e.message}`);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = `<i class="ph ph-floppy-disk"></i> Guardar Cambios`;
+        }
     }
 }
 

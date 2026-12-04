@@ -777,8 +777,12 @@ async function cargarDatosInicio() {
                 // ─── F. Permisos Laborales Pendientes de Revisión (Para Administración) ───
         try {
             if (resPermisosPend && resPermisosPend.status === 'fulfilled' && resPermisosPend.value.ok) {
-                const pendientesPermisos = await resPermisosPend.value.json();
-                if (Array.isArray(pendientesPermisos) && pendientesPermisos.length > 0) {
+                const rawPendientesPermisos = await resPermisosPend.value.json();
+                // Excluir solicitudes propias del usuario actual para evitar redundancia con "Mis Solicitudes en Revisión" y auto-aprobación
+                const pendientesPermisos = Array.isArray(rawPendientesPermisos)
+                    ? rawPendientesPermisos.filter(p => String(p.id_empleado || '').trim() !== String(idEmp || '').trim())
+                    : [];
+                if (pendientesPermisos.length > 0) {
                     gruposHtml.push(buildDropdownCard({
                         icon: 'ph-clipboard-text',
                         color: '#6366f1', bg: '#f5f3ff', border: '#818cf8',

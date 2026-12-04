@@ -664,11 +664,13 @@ def obtener_detalle_ticket_taller(num_servicio: str):
 
 @router.post("/api/inventario/mantenimiento/reasignar")
 def reasignar_ticket_taller(payload: dict):
-    """Permite modificar el área, la persona encargada del seguimiento y el tipo de un ticket reportado."""
+    """Permite modificar el área, la persona encargada del seguimiento y el tipo de un ticket reportado, dejando registro en historial_equipo."""
     num_servicio = str(payload.get("num_servicio", "")).strip()
     departamento = str(payload.get("departamento", "SISTEMAS")).upper().strip() or "SISTEMAS"
     encargado = str(payload.get("encargado", "Sin Asignar")).strip() or "Sin Asignar"
     tipo_mantenimiento = str(payload.get("tipo_mantenimiento", "CORRECTIVO")).upper().strip()
+    modificado_por = str(payload.get("modificado_por", "SISTEMA")).strip() or "SISTEMA"
+    id_modifico = str(payload.get("id_modifico", modificado_por)).strip() or "SISTEMA"
     if tipo_mantenimiento not in ("CORRECTIVO", "PREVENTIVO"):
         tipo_mantenimiento = "CORRECTIVO"
 
@@ -676,7 +678,18 @@ def reasignar_ticket_taller(payload: dict):
         raise HTTPException(status_code=400, detail="Falta num_servicio")
 
     try:
-        with get_db_cursor("db_inventario", cursor_factory=RealDictCursor) as cursor:
+        with get_db_cursor("db_inventario", cursor_factory=RealDictCursor, commit=True) as cursor:
+            cursor.execute("""
+                SELECT equipo_n_reparacion, area_q_pertenece, encargado_d_reparacion,
+                       tipo_mantenimiento, estado_actual, folio_vpro
+                FROM public.reparaciones
+                WHERE TRIM(num_d_servicio) = TRIM(%s)
+                LIMIT 1;
+            """, (num_servicio,))
+            prev = cursor.fetchone()
+            if not prev:
+                raise HTTPException(status_code=404, detail=f"No se encontró el ticket {num_servicio}")
+
             cursor.execute("""
                 UPDATE public.reparaciones
                 SET area_q_pertenece = %s,
@@ -687,8 +700,38 @@ def reasignar_ticket_taller(payload: dict):
             """, (departamento, encargado, tipo_mantenimiento, num_servicio))
             updated = cursor.fetchone()
 
-        if not updated:
-            raise HTTPException(status_code=404, detail=f"No se encontró el ticket {num_servicio}")
+            if not updated:
+                raise HTTPException(status_code=404, detail=f"No se encontró el ticket {num_servicio}")
+
+            cod_eq = str(prev.get("equipo_n_reparacion") or "").strip()
+            if cod_eq:
+                area_ant = str(prev.get("area_q_pertenece") or "SIN ÁREA").strip()
+                enc_ant = str(prev.get("encargado_d_reparacion") or "Sin Asignar").strip()
+                tipo_ant = str(prev.get("tipo_mantenimiento") or "CORRECTIVO").strip()
+                est_actual = str(prev.get("estado_actual") or "PENDIENTE").strip()
+                folio_ref = str(prev.get("folio_vpro") or num_servicio).strip()
+                desc_hist = (
+                    f"Reasignación de seguimiento ({num_servicio}): "
+                    f"Área [{area_ant} → {departamento}] | "
+                    f"Atiende [{enc_ant} → {encargado}] | "
+                    f"Tipo [{tipo_ant} → {tipo_mantenimiento}] | "
+                    f"Modificó: {modificado_por}"
+                )
+                cursor.execute("""
+                    INSERT INTO public.historial_equipo
+                    (codigo_equipo, fecha, folio_vpro, id_empleado, tipo_evento, descripcion, costo_asociado, estado_final, departamento)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s);
+                """, (
+                    cod_eq,
+                    datetime.date.today(),
+                    folio_ref,
+                    id_modifico,
+                    "REASIGNACION_SEGUIMIENTO",
+                    desc_hist,
+                    0.0,
+                    est_actual,
+                    departamento
+                ))
 
         return {
             "status": "ok",

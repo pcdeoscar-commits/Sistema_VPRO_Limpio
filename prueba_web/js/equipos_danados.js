@@ -1679,6 +1679,13 @@ async function guardarReasignacionTicket(numServicio) {
     }
 
     try {
+        const modPor = (typeof usuarioLogueado !== "undefined" && usuarioLogueado)
+            ? (usuarioLogueado.nombre_completo || usuarioLogueado.nombre || usuarioLogueado.id_empleado || "SISTEMA")
+            : "SISTEMA";
+        const idMod = (typeof usuarioLogueado !== "undefined" && usuarioLogueado && usuarioLogueado.id_empleado)
+            ? String(usuarioLogueado.id_empleado)
+            : modPor;
+
         const res = await fetch(`${API_URL}/api/inventario/mantenimiento/reasignar`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -1686,7 +1693,9 @@ async function guardarReasignacionTicket(numServicio) {
                 num_servicio: numServicio,
                 departamento: area,
                 encargado: encargado,
-                tipo_mantenimiento: tipo
+                tipo_mantenimiento: tipo,
+                modificado_por: modPor,
+                id_modifico: idMod
             })
         });
         if (!res.ok) {

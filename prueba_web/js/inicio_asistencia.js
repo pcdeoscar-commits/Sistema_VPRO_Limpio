@@ -416,6 +416,7 @@ async function cargarDatosInicio() {
                                             </div>
                                             <div style="font-size:11.5px; color:#64748b; margin-top:2px;">
                                                 Reportó: <b>${d['REPORTÓ'] || 'Personal'}</b> (${d.DEPARTAMENTO || 'General'}) • Fecha: <b>${d.FECHA_REPORTE ? String(d.FECHA_REPORTE).substring(0, 10) : 'N/A'}</b>
+                                                ${d.ENCARGADO && d.ENCARGADO !== 'Sin Asignar' ? `<span style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; padding:1px 6px; border-radius:4px; font-weight:700; margin-left:6px;">🎯 Atiende: ${d.ENCARGADO}</span>` : ''}
                                             </div>
                                         </div>
                                     </div>
@@ -459,6 +460,7 @@ async function cargarDatosInicio() {
                                             </div>
                                             <div style="font-size:11.5px; color:#64748b; margin-top:2px;">
                                                 Programó: <b>${d['REPORTÓ'] || 'Personal'}</b> (${d.DEPARTAMENTO || 'General'}) • Fecha: <b>${d.FECHA_REPORTE ? String(d.FECHA_REPORTE).substring(0, 10) : 'N/A'}</b>
+                                                ${d.ENCARGADO && d.ENCARGADO !== 'Sin Asignar' ? `<span style="background:#eef2ff; color:#4338ca; border:1px solid #c7d2fe; padding:1px 6px; border-radius:4px; font-weight:700; margin-left:6px;">🎯 Atiende: ${d.ENCARGADO}</span>` : ''}
                                             </div>
                                         </div>
                                     </div>

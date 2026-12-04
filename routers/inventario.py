@@ -349,6 +349,9 @@ def obtener_radar_danos(
                     r.folio_vpro AS "FOLIO",
 
 
+                    COALESCE(r.encargado_d_reparacion, 'Sin Asignar') AS "ENCARGADO",
+
+
                     CASE
 
 
@@ -431,13 +434,31 @@ def obtener_radar_danos(
 
             # Filtro de visibilidad:
             # Los roles PRODUCTOR, ADMIN o Dirección ven todo.
-            # Los demás empleados solo ven los equipos que ellos mismos reportaron.
+            # Los demás empleados ven los equipos que reportaron O los que tienen asignados para seguimiento.
             rol_upper = str(rol or "").upper().strip()
             id_consultante = str(id_empleado or "").strip()
             es_jefe = any(jefe in rol_upper for jefe in ["ADMIN", "PRODUCTOR"]) or any(jefe in id_consultante for jefe in ["203"])
 
             if not es_jefe and id_consultante:
-                if id_extraido != id_consultante:
+                import unicodedata
+                def _norm_txt(s):
+                    return "".join(
+                        c for c in unicodedata.normalize("NFD", str(s or ""))
+                        if unicodedata.category(c) != "Mn"
+                    ).upper().strip()
+
+                encargado_norm = _norm_txt(fila_limpia.get("ENCARGADO", ""))
+                nombre_consultante_norm = _norm_txt(mapa_empleados.get(id_consultante, ""))
+                es_asignado_a_mi = bool(
+                    encargado_norm
+                    and encargado_norm not in ("SIN ASIGNAR", "NONE", "NULL")
+                    and (
+                        id_consultante == encargado_norm
+                        or (nombre_consultante_norm and nombre_consultante_norm == encargado_norm)
+                        or (nombre_consultante_norm and nombre_consultante_norm in encargado_norm)
+                    )
+                )
+                if id_extraido != id_consultante and not es_asignado_a_mi:
                     continue
 
             resultados_finales.append(fila_limpia)

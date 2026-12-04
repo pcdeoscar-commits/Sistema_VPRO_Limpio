@@ -1490,19 +1490,33 @@ async function abrirExpedienteEquipoModal(codId, nombreEquipo, numServicio) {
         }
 
         const costoTotal = historial.reduce((acc, h) => acc + (parseFloat(h.costo_asociado) || 0), 0);
+        const ultimoEstado = historial[0]?.estado_final || 'OK';
+        const responsablesUnicos = [...new Set(
+            historial
+                .map(h => (h.responsable || '').trim())
+                .filter(r => r && r !== 'Sistema' && r !== 'SISTEMA')
+        )];
 
         contenido.innerHTML = `
             <div id="contenedor-reasignacion-ticket" style="margin-bottom: 12px;"></div>
 
             <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
                 <div>
-                    <span style="font-size: 11.5px; color: #64748b; font-weight: 600;">TOTAL DE ENTRADAS CLÍNICAS:</span>
+                    <span style="font-size: 11.5px; color: #64748b; font-weight: 600;">ESTADO ACTUAL:</span>
+                    <span style="font-weight: 800; font-size: 13px; color: #1e40af; background: #dbeafe; padding: 2px 8px; border-radius: 6px; margin-left: 6px;">${escaparHTMLSeguro(ultimoEstado)}</span>
+                </div>
+                <div>
+                    <span style="font-size: 11.5px; color: #64748b; font-weight: 600;">ENTRADAS CLÍNICAS:</span>
                     <span style="font-weight: 800; font-size: 15px; color: #0f172a; margin-left: 6px;">${historial.length}</span>
                 </div>
                 <div>
-                    <span style="font-size: 11.5px; color: #64748b; font-weight: 600;">INVERSIÓN TOTAL EN REPARACIONES:</span>
+                    <span style="font-size: 11.5px; color: #64748b; font-weight: 600;">INVERSIÓN TOTAL:</span>
                     <span style="font-weight: 800; font-size: 15px; color: #059669; margin-left: 6px;">$${costoTotal.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</span>
                 </div>
+                ${responsablesUnicos.length > 0 ? `
+                <div style="width: 100%; font-size: 11.5px; color: #475569; border-top: 1px dashed #cbd5e1; padding-top: 6px;">
+                    <b>👥 Seguimiento histórico por:</b> ${escaparHTMLSeguro(responsablesUnicos.join(', '))}
+                </div>` : ''}
             </div>
 
             <div class="tabla-container" style="max-height: 440px; overflow-y: auto;">
@@ -1512,6 +1526,7 @@ async function abrirExpedienteEquipoModal(codId, nombreEquipo, numServicio) {
                             <th>Fecha</th>
                             <th>Folio Ref.</th>
                             <th>Tipo de Evento</th>
+                            <th>Seguimiento / Responsable</th>
                             <th>Diagnóstico / Detalle Clínico</th>
                             <th>Costo ($)</th>
                             <th>Estatus</th>
@@ -1523,6 +1538,8 @@ async function abrirExpedienteEquipoModal(codId, nombreEquipo, numServicio) {
                             const fec = h.fecha ? String(h.fecha).substring(0, 10) : 'Sin fecha';
                             const fol = h.folio_vpro || 'N/A';
                             const tipo = h.tipo_evento || 'REPORTE';
+                            const resp = h.responsable || 'Sistema';
+                            const deptoH = h.departamento ? ` (${h.departamento})` : '';
                             const diag = h.descripcion || 'Sin detalle';
                             const cto = parseFloat(h.costo_asociado) || 0;
                             const est = h.estado_final || 'OK';
@@ -1541,6 +1558,7 @@ async function abrirExpedienteEquipoModal(codId, nombreEquipo, numServicio) {
                                     <td>${escaparHTMLSeguro(fec)}</td>
                                     <td><b>${escaparHTMLSeguro(fol)}</b></td>
                                     <td><span style="background: #eff6ff; color: #1e40af; font-size: 10.5px; padding: 2px 6px; border-radius: 4px; font-weight: 600;">${escaparHTMLSeguro(tipo)}</span></td>
+                                    <td style="font-size: 11.5px; color: #334155;"><b>${escaparHTMLSeguro(resp)}</b><span style="color:#64748b; font-size:10.5px;">${escaparHTMLSeguro(deptoH)}</span></td>
                                     <td style="max-width: 260px; line-height: 1.3; font-size: 12px;">${escaparHTMLSeguro(diag)}</td>
                                     <td style="font-weight: 700; font-size: 12px;">$${cto.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</td>
                                     <td><span style="font-weight: 700; font-size: 11px;">${escaparHTMLSeguro(est)}</span></td>

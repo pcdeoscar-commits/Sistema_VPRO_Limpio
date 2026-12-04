@@ -751,7 +751,7 @@ def reasignar_ticket_taller(payload: dict):
 
 @router.get("/api/inventario/historial/{codigo}")
 def extraer_expediente_clinico_hardware(codigo: str):
-    """Consulta el historial clínico de un equipo por código con chat archivado."""
+    """Consulta el historial clínico completo de un equipo por código con responsables y chat archivado."""
     query = text("""
         SELECT encode(codigo_equipo::bytea, 'hex') as cod, 
                encode(COALESCE(tipo_evento, '')::bytea, 'hex') as tipo, 
@@ -760,16 +760,31 @@ def extraer_expediente_clinico_hardware(codigo: str):
                encode(COALESCE(folio_vpro, '')::bytea, 'hex') as fol,
                COALESCE(costo_asociado, 0.0) as costo,
                encode(COALESCE(estado_final, 'OK')::bytea, 'hex') as est,
-               chat_historial
+               chat_historial,
+               encode(COALESCE(id_empleado, '')::bytea, 'hex') as emp,
+               encode(COALESCE(departamento, '')::bytea, 'hex') as depto
         FROM public.historial_equipo 
         WHERE LOWER(TRIM(codigo_equipo)) = LOWER(:cod) 
         ORDER BY fecha DESC, id_registro DESC
     """)
     try:
+        mapa_empleados = {}
+        try:
+            with get_db_cursor("db_personal", cursor_factory=RealDictCursor) as cur_emp:
+                cur_emp.execute("SELECT id_empleado, nombre FROM public.empleados;")
+                mapa_empleados = {str(e["id_empleado"]).strip(): str(e["nombre"]).strip() for e in cur_emp.fetchall()}
+        except Exception:
+            pass
+
         with engine_inventario.connect() as conn:
             rows = conn.execute(query, {"cod": codigo.strip()}).fetchall()
-        return [
-            {
+
+        resultado = []
+        for r in rows:
+            emp_raw = reparar_mojibake(safe_decode_hex(r[8])).strip()
+            emp_nom = mapa_empleados.get(emp_raw, emp_raw) if emp_raw else "Sistema"
+            depto_nom = reparar_mojibake(safe_decode_hex(r[9])).strip()
+            resultado.append({
                 "codigo_equipo": safe_decode_hex(r[0]),
                 "tipo_evento": reparar_mojibake(safe_decode_hex(r[1])),
                 "descripcion": reparar_mojibake(safe_decode_hex(r[2])),
@@ -777,10 +792,11 @@ def extraer_expediente_clinico_hardware(codigo: str):
                 "folio_vpro": safe_decode_hex(r[4]),
                 "costo_asociado": float(r[5] or 0.0),
                 "estado_final": reparar_mojibake(safe_decode_hex(r[6])),
-                "chat_historial": r[7] if r[7] else []
-            } 
-            for r in rows
-        ]
+                "chat_historial": r[7] if r[7] else [],
+                "responsable": emp_nom,
+                "departamento": depto_nom
+            })
+        return resultado
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

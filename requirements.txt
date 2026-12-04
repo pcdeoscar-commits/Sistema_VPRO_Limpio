@@ -1,5 +1,5 @@
 # --- Frameworks Principales ---
-fastapi
+fastapi==0.139.2
 uvicorn
 streamlit
 

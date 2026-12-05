@@ -554,7 +554,7 @@ function renderizarMensajesSoporte() {
             const cerradorTk = meta.cerrado_por || m.autor_nombre || "Sistemas TI";
             const fechaTk = meta.fecha_cierre || m.fecha_hora_str || "";
             html += `
-                <div style="margin: 12px auto; max-width: 92%; background: linear-gradient(135deg, rgba(6, 78, 59, 0.92), rgba(4, 120, 87, 0.88)); border: 1px solid #10b981; border-radius: 10px; padding: 10px 14px; color: #ecfdf5; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.2); text-align: left;">
+                <div id="soporte-ticket-${m.id}" style="margin: 12px auto; max-width: 92%; background: linear-gradient(135deg, rgba(6, 78, 59, 0.92), rgba(4, 120, 87, 0.88)); border: 1px solid #10b981; border-radius: 10px; padding: 10px 14px; color: #ecfdf5; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.2); text-align: left; transition: box-shadow 0.3s;">
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 11.5px; font-weight: 800; color: #6ee7b7;">
                         <span>✅ TICKET ${escaparHTML(folioTk)} RESUELTO</span>
                         <span style="font-weight: 600; color: #a7f3d0; font-size: 10.5px;">${escaparHTML(fechaTk)}</span>
@@ -1027,17 +1027,23 @@ async function verMetricasSoporteTI() {
 
         const filasHtml = (data.tickets && data.tickets.length > 0)
             ? data.tickets.map(t => `
-                <tr style="border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 12px;">
-                    <td style="padding: 6px 8px; font-weight: 700; color: #0284c7; white-space: nowrap;">${escaparHTML(t.folio)}</td>
-                    <td style="padding: 6px 8px; color: #1e293b;">${escaparHTML(t.colaborador)}</td>
-                    <td style="padding: 6px 8px; color: #334155;">${escaparHTML(t.solucion)}</td>
-                    <td style="padding: 6px 8px; color: #64748b; white-space: nowrap;">${escaparHTML(t.fecha)}</td>
+                <tr onclick="irAChatDesdeFolioTI('${escaparHTML(t.id_empleado_consulta || '')}', ${Number(t.id_mensaje || 0)})"
+                    title="Clic para abrir el chat completo de ${escaparHTML(t.colaborador)}"
+                    style="border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 12px; cursor: pointer; transition: background 0.15s;"
+                    onmouseover="this.style.background='#f0f9ff'" onmouseout="this.style.background='transparent'">
+                    <td style="padding: 7px 8px; font-weight: 800; color: #0284c7; white-space: nowrap; text-decoration: underline;">${escaparHTML(t.folio)}</td>
+                    <td style="padding: 7px 8px; color: #1e293b;">${escaparHTML(t.colaborador)}</td>
+                    <td style="padding: 7px 8px; color: #334155;">${escaparHTML(t.solucion)}</td>
+                    <td style="padding: 7px 8px; color: #64748b; white-space: nowrap;">${escaparHTML(t.fecha)}</td>
                 </tr>
             `).join("")
             : `<tr><td colspan="4" style="padding: 16px; text-align: center; color: #64748b; font-size: 12.5px;">Aún no hay tickets cerrados en este mes.</td></tr>`;
 
         const html = `
             <div style="text-align: left;">
+                <p style="font-size: 12px; color: #64748b; margin: 0 0 10px 0;">
+                    💡 Haz clic en cualquier <b>Folio</b> para abrir el chat completo de esa conversación y revisar el historial.
+                </p>
                 <div style="display: flex; gap: 10px; margin-bottom: 14px;">
                     <div style="flex: 1; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 10px; text-align: center;">
                         <div style="font-size: 22px; font-weight: 800; color: #059669;">${data.resueltos_mes}</div>
@@ -1076,5 +1082,29 @@ async function verMetricasSoporteTI() {
     } catch (e) {
         console.error("Error cargando métricas TI:", e);
         alert("No se pudieron cargar las métricas de Soporte TI.");
+    }
+}
+
+async function irAChatDesdeFolioTI(idEmpleadoConsulta, idMensaje) {
+    if (typeof Swal !== 'undefined') Swal.close();
+    if (!idEmpleadoConsulta) return;
+
+    const conv = (soporteChatState.conversaciones || []).find(
+        c => String(c.id_empleado_consulta) === String(idEmpleadoConsulta)
+    );
+    if (conv) {
+        await seleccionarSoporteChat(conv);
+        if (idMensaje) {
+            setTimeout(() => {
+                const el = document.getElementById(`soporte-ticket-${idMensaje}`);
+                if (el) {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el.style.boxShadow = '0 0 0 3px #38bdf8, 0 4px 20px rgba(56, 189, 248, 0.5)';
+                    setTimeout(() => {
+                        el.style.boxShadow = '0 4px 14px rgba(16, 185, 129, 0.2)';
+                    }, 2200);
+                }
+            }, 150);
+        }
     }
 }

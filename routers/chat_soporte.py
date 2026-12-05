@@ -794,6 +794,8 @@ def obtener_metricas_soporte_mes():
             for r in recientes:
                 meta = r["metadata_extra"] or {}
                 lista.append({
+                    "id_mensaje": int(r["id"]),
+                    "id_empleado_consulta": str(r["id_empleado_consulta"] or ""),
                     "folio": meta.get("folio_ticket", f"TI-{r['id']}"),
                     "colaborador": r["colaborador"],
                     "atendio": r["atendio"],

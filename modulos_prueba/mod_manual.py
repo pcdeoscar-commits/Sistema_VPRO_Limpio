@@ -142,7 +142,7 @@ def mostrar_manual_popup():
     **3. Bodega se equivocó en el Check-in de Hardware**
     *   **La Situación:** Bodega marcó que un monitor regresó "DAÑADO" y liberó el folio, pero minutos después se dan cuenta de que solo era un cable desconectado y el monitor funciona perfecto.
     *   **El Bloqueo:** La OP ya se cerró para Bodega y el ticket de falla ya se levantó en el sistema.
-    *   **La Solución:** El encargado debe ir al módulo de Inventario, buscar el equipo en cuestión y entrar a su Expediente Clínico. Ahí debe utilizar el "Editor de Activos" para cambiar el estatus operativo manualmente de regreso a "BUEN ESTADO", cerrando el falso reporte de reparación.
+    *   **La Solución:** El encargado debe ir al módulo de Inventario, buscar el equipo en cuestión y entrar a su Expediente Clínico. Ahí debe utilizar el "Editor de Activos" para cambiar el estatus operativo manualmente de regreso a "ACTIVO", cerrando el falso reporte de reparación.
 
     **4. Error al asignar al Productor Responsable en la OP**
     *   **La Situación:** Se creó la Orden de Producción, pero por error se seleccionó a "Juan" como Productor cuando el encargado real era "Pedro".
@@ -174,7 +174,7 @@ def mostrar_manual_popup():
 
     #### ⚙️ Rehabilitación y Regreso a Operación
     *   Una vez reparado el equipo, el técnico o coordinador selecciona el ticket en el panel inferior de *Equipos con Daño*, lo cambia a `REPARADO` o `RESUELTO` y hace clic en **"✅ REHABILITAR EQUIPO"**.
-    *   El sistema regresa el activo a `OK` en inventario (`BUEN ESTADO` en kits) y queda libre para futuras asignaciones.
+    *   El sistema regresa el activo a `ACTIVO` en inventario y queda libre para futuras asignaciones.
 
     [⬆️ Volver al Índice](#indice-interactivo)
     """, unsafe_allow_html=True)

@@ -57,10 +57,11 @@ const GUIA_MODULOS_VPRO = {
     },
     "vista-gastos": {
         titulo: "🧾 Reporte de Gastos y Viáticos",
-        roles: ["ADMIN", "PRODUCTOR", "COORDINADOR"],
-        keywords: "gastos viaticos facturas tickets kilometraje auditoria",
-        resumen: "Comprobación de viáticos, casetas, gasolina y cierre financiero por OP.",
+        roles: ["ADMIN", "PRODUCTOR"],
+        keywords: "gastos viaticos facturas tickets kilometraje auditoria villarreal agundez",
+        resumen: "Comprobación de viáticos, casetas, gasolina y cierre financiero por OP (exclusivo para Productores de Dirección: Villarreal / Agundez).",
         pasos: [
+            "Acceso restringido únicamente a usuarios con rol Productor/Dirección y apellido Villarreal o Agundez.",
             "Selecciona la OP pendiente (solo se habilita cuando no hay incidencias de equipo sin reportar).",
             "Registra el vehículo, kilometraje inicial/final y sube cada concepto con su ticket o factura.",
             "Envía el informe para que Dirección/Auditoría lo revise y apruebe."
@@ -131,14 +132,15 @@ const GUIA_MODULOS_VPRO = {
     "vista-catalogos": {
         titulo: "🗂️ Catálogos y Flota Vehicular",
         roles: ["ADMIN", "COORDINADOR"],
-        keywords: "catalogos autos vehiculos clientes proveedores inventario bitacora",
-        resumen: "Administración de inventario audiovisual, flotilla vehicular, clientes, proveedores y personal.",
+        keywords: "catalogos autos vehiculos clientes proveedores inventario bitacora carta responsiva resguardo",
+        resumen: "Administración de inventario audiovisual por departamento/empleado, flotilla vehicular, clientes, proveedores y personal.",
         pasos: [
             "Entra al catálogo que necesites gestionar desde el Hub.",
             "En <b>Autos</b> puedes mantener al día pólizas, kilometraje e historial.",
-            "En <b>Inventario</b> administra números de serie, kits y estatus de reparación."
+            "En <b>Inventario</b> cada equipo cuenta con su Código Activo consecutivo (<b>VP-DEPTO-XXXX</b>), Departamento, Responsable de Resguardo y estado (ACTIVO, DAÑADO, SIN DEFINIR, BAJA).",
+            "Usa los filtros por Departamento o Empleado y presiona <b>🖨️ Reporte / Carta Responsiva</b> para imprimir el resguardo oficial."
         ],
-        tip: "Evita borrar registros con historial operativo; si un empleado sale, cámbialo a estatus BAJA."
+        tip: "Evita borrar registros con historial operativo; si un empleado sale, cámbialo a estatus BAJA y reasigna sus equipos."
     }
 };
 

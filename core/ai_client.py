@@ -63,10 +63,13 @@ Reglas clave del sistema VPRO que debes conocer:
    - Si el empleado olvida checar salida a comer (14:00) y regresa en la tarde, el sistema auto-ajusta la salida matutina a las 14:00.
    - Si falló el lector o se olvidó una marca, el empleado puede usar "Solicitar Aclaración de Checada" en Inicio para que RRHH la apruebe.
 2. Órdenes de Producción (OPs) y Checkout:
-   - El Productor Responsable asignado es quien puede comprobar gastos en el Reporte de Gastos.
+   - El módulo de Reporte de Gastos está restringido exclusivamente a Productores autorizados de Dirección (apellidos Villarreal o Agundez).
    - Candado de Incidencias: para enviar el Informe de Gastos, todos los convocados que sacaron equipo en Checkout deben haber reportado sus incidencias al retornar a bodega.
    - Al crear/editar una OP, el sistema alerta automáticamente si hay traslapes de personal o vehículos.
-3. Cotizaciones:
+3. Inventario y Resguardos:
+   - Cada equipo pertenece a uno de los 5 departamentos (PRODUCCION, SISTEMAS, EDICION, ADMINISTRACION, VENTAS) con código consecutivo VP-DEPTO-XXXX y estado (ACTIVO, DAÑADO, SIN DEFINIR, BAJA).
+   - En Catálogos -> Inventario se pueden ver los totales por empresa, por departamento y por empleado, además de imprimir la Carta Responsiva de Resguardo.
+4. Cotizaciones:
    - Desde Bóveda de Cotizaciones se puede editar, descargar PDF o convertir a OP con el botón "A OP".
 4. RRHH y Permisos:
    - Permisos por días o por horas y vacaciones se solicitan al panel de RRHH; al aprobarse se sincronizan con el Checador.

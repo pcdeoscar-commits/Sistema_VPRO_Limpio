@@ -1955,7 +1955,114 @@ function filtrarTablaInventario() {
         }
         return true;
     });
+    window._ultimosFiltradosInventario = filtrados;
     renderTablaInventario(filtrados);
+}
+
+function imprimirReporteInventario() {
+    const lista = window._ultimosFiltradosInventario || memoriaInventario || [];
+    if (lista.length === 0) {
+        alert("⚠️ No hay equipos en el filtro actual para generar el reporte.");
+        return;
+    }
+
+    const depto = (document.getElementById('filtro-inv-depto')?.value || 'TODOS').toUpperCase();
+    const selResp = document.getElementById('filtro-inv-responsable');
+    const respVal = selResp ? selResp.value : 'TODOS';
+    const respNombre = (selResp && selResp.selectedIndex >= 0) ? selResp.options[selResp.selectedIndex].text.replace(/\s*\(\d+\)$/, '') : '';
+
+    const esCartaResponsiva = respVal !== 'TODOS' && respVal !== '__SIN_ASIGNAR__' && respVal !== 'PENDIENTE_ASIGNAR';
+    const tituloDoc = esCartaResponsiva
+        ? `CARTA RESPONSIVA DE RESGUARDO DE ACTIVOS`
+        : (depto !== 'TODOS' ? `REPORTE DE ACTIVOS — DEPTO. ${depto}` : `INVENTARIO GENERAL DE ACTIVOS VPRO`);
+
+    const subtitulo = esCartaResponsiva
+        ? `Colaborador / Área Responsable: <b>${respNombre}</b>`
+        : `Departamento: <b>${depto === 'TODOS' ? 'Todos (Empresa completa)' : depto}</b>`;
+
+    const fechaHoy = new Date().toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' });
+
+    const filasHtml = lista.map((i, idx) => `
+        <tr>
+            <td style="text-align:center;">${idx + 1}</td>
+            <td style="font-family:monospace; font-weight:bold;">${i.codigo_activo || '--'}</td>
+            <td>${i.codigo || '--'}</td>
+            <td>${i.departamento || 'PRODUCCION'}</td>
+            <td>${(i.descripcion || '--').replace(/</g, '&lt;')}</td>
+            <td>${[i.marca, i.modelo].filter(Boolean).join(' / ') || '--'}</td>
+            <td>${i.serie || '--'}</td>
+            <td>${i.responsable_nombre || i.responsable || 'SIN ASIGNAR'}</td>
+            <td>${i.estado || 'SIN DEFINIR'}</td>
+            <td>${i.ubicacion || '--'}</td>
+        </tr>
+    `).join('');
+
+    const firmasHtml = esCartaResponsiva ? `
+        <div style="margin-top: 40px; font-size: 11.5px; color: #334155; border: 1px solid #cbd5e1; padding: 12px; border-radius: 6px; background: #f8fafc;">
+            Por medio de la presente, hago constar que recibo y tengo bajo mi resguardo los <b>${lista.length}</b> equipos arriba descritos, propiedad de <b>Producciones VPRO S.A. de C.V.</b>, comprometiéndome a darles el uso adecuado y reportar oportunamente cualquier falla o incidencia.
+        </div>
+        <div style="display: flex; justify-content: space-around; margin-top: 55px; text-align: center;">
+            <div style="width: 240px; border-top: 1.5px solid #0f172a; padding-top: 6px; font-size: 12px;">
+                <b>${respNombre}</b><br><span style="color:#64748b;">Firma de Conformidad (Resguardante)</span>
+            </div>
+            <div style="width: 240px; border-top: 1.5px solid #0f172a; padding-top: 6px; font-size: 12px;">
+                <b>Administración / Sistemas VPRO</b><br><span style="color:#64748b;">Vo. Bo. Entrega / Control de Activos</span>
+            </div>
+        </div>
+    ` : '';
+
+    const win = window.open('', '_blank', 'width=1100,height=780');
+    if (!win) {
+        alert("⚠️ Por favor permite las ventanas emergentes para imprimir el reporte.");
+        return;
+    }
+    win.document.write(`
+        <!DOCTYPE html>
+        <html lang="es">
+        <head>
+            <meta charset="UTF-8">
+            <title>${tituloDoc}</title>
+            <style>
+                body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 24px; }
+                .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; }
+                h2 { margin: 0 0 4px 0; font-size: 18px; }
+                .meta { font-size: 12px; color: #475569; }
+                table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 10px; }
+                th, td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: left; }
+                th { background: #0f172a; color: white; font-weight: 700; }
+                tr:nth-child(even) { background: #f8fafc; }
+                .no-print { margin-bottom: 14px; }
+                @media print { .no-print { display: none; } body { margin: 10px; } }
+            </style>
+        </head>
+        <body>
+            <div class="no-print">
+                <button onclick="window.print()" style="background:#0284c7; color:white; border:none; padding:8px 16px; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Imprimir / Guardar PDF</button>
+            </div>
+            <div class="header">
+                <div>
+                    <h2>${tituloDoc}</h2>
+                    <div class="meta">${subtitulo} &nbsp;|&nbsp; Total de activos listados: <b>${lista.length}</b></div>
+                </div>
+                <div class="meta" style="text-align:right;">
+                    <b>VPRO Workspace ERP</b><br>Fecha: ${fechaHoy}
+                </div>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th><th>Cód. Activo</th><th>Cód. Ant.</th><th>Depto</th>
+                        <th>Descripción</th><th>Marca / Modelo</th><th>No. Serie</th>
+                        <th>Responsable</th><th>Estado</th><th>Ubicación</th>
+                    </tr>
+                </thead>
+                <tbody>${filasHtml}</tbody>
+            </table>
+            ${firmasHtml}
+        </body>
+        </html>
+    `);
+    win.document.close();
 }
 
 

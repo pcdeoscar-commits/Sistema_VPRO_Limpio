@@ -1,3 +1,4 @@
+import datetime
 from typing import Dict, Any, List, Optional
 from fastapi import APIRouter, HTTPException, Query
 from psycopg2.extras import RealDictCursor
@@ -12,6 +13,12 @@ def obtener_analitica_panel_ceo(
     hasta: str = Query(..., description="Fecha fin YYYY-MM-DD")
 ):
     """Panel ejecutivo CEO para indicadores consolidados de operación, clientes y taller."""
+    try:
+        datetime.date.fromisoformat(desde.strip())
+        datetime.date.fromisoformat(hasta.strip())
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Formato de fecha inválido. Use YYYY-MM-DD para 'desde' y 'hasta'.")
+
     try:
         with get_db_cursor("db_eventos", cursor_factory=RealDictCursor) as cur_ev:
             cur_ev.execute("""

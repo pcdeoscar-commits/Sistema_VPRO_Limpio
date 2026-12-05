@@ -231,5 +231,28 @@ def aplicar_migraciones_automaticas():
         except Exception as e_acl:
             logger.warning(f"[Auto-Migraciones] Nota al crear asistencia_aclaraciones: {e_acl}")
 
+        # 14. Asegurar tabla cotizaciones_historial en db_eventos
+        try:
+            with get_db_cursor("db_eventos", commit=True) as cur_cot:
+                cur_cot.execute("""
+                    CREATE TABLE IF NOT EXISTS public.cotizaciones_historial (
+                        id_cotizacion SERIAL PRIMARY KEY,
+                        folio VARCHAR(50),
+                        fecha VARCHAR(30),
+                        cliente VARCHAR(255),
+                        contacto VARCHAR(255),
+                        subtotal NUMERIC(12,2) DEFAULT 0,
+                        iva NUMERIC(12,2) DEFAULT 0,
+                        total NUMERIC(12,2) DEFAULT 0,
+                        creada_por VARCHAR(150),
+                        datos_json TEXT,
+                        archivo_pdf TEXT,
+                        fecha_registro TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP
+                    );
+                """)
+                logger.info("[Auto-Migraciones] Tabla cotizaciones_historial asegurada en db_eventos.")
+        except Exception as e_cot:
+            logger.warning(f"[Auto-Migraciones] Nota al crear cotizaciones_historial: {e_cot}")
+
     except Exception as e:
         logger.warning(f"[Auto-Migraciones] Advertencia al sincronizar esquemas: {e}")

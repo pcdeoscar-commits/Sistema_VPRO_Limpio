@@ -1770,12 +1770,14 @@ async function cargarEmpleadosParaInventario() {
 function poblarSelectoresResponsablesInventario() {
     const conteo = {};
     let sinAsignar = 0;
+    let pendienteAsignar = 0;
     let resguardoArea = 0;
 
     (memoriaInventario || []).forEach(i => {
         if ((i.estado || '').toUpperCase() === 'BAJA') return;
         const r = String(i.responsable || '').trim();
         if (!r) sinAsignar++;
+        else if (r === 'PENDIENTE_ASIGNAR') pendienteAsignar++;
         else if (r === 'RESGUARDO_AREA') resguardoArea++;
         else conteo[r] = (conteo[r] || 0) + 1;
     });
@@ -1784,6 +1786,7 @@ function poblarSelectoresResponsablesInventario() {
     if (selForm) {
         const prev = selForm.value;
         selForm.innerHTML = `<option value="">-- SIN ASIGNAR --</option>
+            <option value="PENDIENTE_ASIGNAR">🟠 PENDIENTE X ASIGNAR</option>
             <option value="RESGUARDO_AREA">🏢 RESGUARDO DE ÁREA (Uso común del depto)</option>` +
             memoriaEmpleadosInv.map(e => `<option value="${e.id_empleado}">👤 ${e.nombre} (${e.depto || ''})</option>`).join('');
         if (prev) selForm.value = prev;
@@ -1793,6 +1796,7 @@ function poblarSelectoresResponsablesInventario() {
     if (selFiltro) {
         const prev = selFiltro.value || 'TODOS';
         let opts = `<option value="TODOS">👤 Todos los Responsables</option>
+            <option value="PENDIENTE_ASIGNAR">🟠 Pendiente x Asignar (${pendienteAsignar})</option>
             <option value="__SIN_ASIGNAR__">⚠️ Sin Asignar (${sinAsignar})</option>
             <option value="RESGUARDO_AREA">🏢 Resguardo de Área (${resguardoArea})</option>`;
         opts += memoriaEmpleadosInv.map(e => {
@@ -1896,7 +1900,10 @@ function renderTablaInventario(lista) {
             badgeColor = "#991b1b";
         }
 
-        const respTxt = i.responsable_nombre || i.responsable || '<span style="color:#dc2626; font-weight:700;">SIN ASIGNAR</span>';
+        let respTxt = i.responsable_nombre || i.responsable || '<span style="color:#dc2626; font-weight:700;">SIN ASIGNAR</span>';
+        if (String(i.responsable || '').trim() === 'PENDIENTE_ASIGNAR') {
+            respTxt = '<span style="background: #ffedd5; color: #c2410c; border: 1px solid #fb923c; padding: 3px 8px; border-radius: 6px; font-weight: 800; font-size: 11px; white-space: nowrap;">🟠 PENDIENTE X ASIGNAR</span>';
+        }
 
         return `
             <tr style="cursor: pointer;" onclick="seleccionarInventarioDirecto('${i.codigo}')" title="Clic para editar esta pieza">

@@ -77,6 +77,8 @@ def obtener_inventario():
             resp = str(item.get("responsable") or "").strip()
             if resp == "RESGUARDO_AREA":
                 item["responsable_nombre"] = "Resguardo de Área"
+            elif resp == "PENDIENTE_ASIGNAR":
+                item["responsable_nombre"] = "PENDIENTE X ASIGNAR"
             elif resp in emp_map:
                 item["responsable_nombre"] = emp_map[resp]
             elif resp:

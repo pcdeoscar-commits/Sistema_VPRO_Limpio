@@ -87,6 +87,12 @@ function cambiarAristaChat(arista) {
         panelConv.style.display = "none";
     }
 
+    // Limpiar banners/buscadores auxiliares al cambiar de pestaña
+    const bannerFijados = document.getElementById("chat-banner-fijados");
+    if (bannerFijados) { bannerFijados.style.display = "none"; bannerFijados.innerHTML = ""; }
+    const busqDirecto = document.getElementById("directo-buscador-msjs");
+    if (busqDirecto) busqDirecto.remove();
+
     // Resetear estilos de todos los botones
     [btnOps, btnAdmin, btnSoporte, btnDirecto].forEach(b => {
         if (b) {
@@ -392,11 +398,28 @@ function renderizarListaAdmin() {
         return;
     }
 
-    const html = lista.map(conv => {
+    const totalPend = lista.filter(c => (c.estado_atencion || 'PENDIENTE') === 'PENDIENTE').length;
+    const totalAtend = lista.length - totalPend;
+
+    const encabezado = `
+        <div style="padding: 9px 14px; border-bottom: 1px solid #1f2c34; display: flex; flex-direction: column; gap: 4px;">
+            <div style="font-size: 11px; font-weight: 700; color: #a5b4fc; text-transform: uppercase; letter-spacing: 0.5px;">
+                <i class="ph ph-buildings"></i> Bandeja RRHH (${lista.length})
+            </div>
+            <div style="display: flex; gap: 8px; font-size: 10.5px; font-weight: 700;">
+                <span style="color: #fbbf24;">🟡 ${totalPend} por atender</span>
+                <span style="color: #475569;">•</span>
+                <span style="color: #34d399;">🟢 ${totalAtend} atendido${totalAtend === 1 ? '' : 's'}</span>
+            </div>
+        </div>
+    `;
+
+    const html = encabezado + lista.map(conv => {
         const esSeleccionado = adminChatState.chatActual && (adminChatState.chatActual.id_empleado === conv.id_empleado);
         const foto = conv.foto_url ? conv.foto_url : `${CHAT_API_URL}/fotos/${conv.id_empleado}.jpg`;
         const tienePermiso = conv.permisos_pendientes > 0;
         const noLeidos = conv.no_leidos || 0;
+        const esPendiente = (conv.estado_atencion || 'PENDIENTE') === 'PENDIENTE';
 
         let badgeHtml = "";
         if (tienePermiso) {
@@ -413,15 +436,17 @@ function renderizarListaAdmin() {
                 <div style="position: relative; flex-shrink: 0;">
                     <img src="${foto}" 
                          onerror="this.src='vendor/img/avatar_default.png'" 
-                         style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 2px solid ${tienePermiso ? '#f59e0b' : '#6366f1'};">
+                         style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 2px solid ${tienePermiso || esPendiente ? '#f59e0b' : '#10b981'};">
                     ${tienePermiso ? '<span style="position: absolute; bottom: -2px; right: -2px; width: 14px; height: 14px; background: #f59e0b; border-radius: 50%; border: 2px solid #111b21;"></span>' : ''}
                 </div>
                 <div style="flex: 1; min-width: 0;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; gap: 6px;">
                         <h4 style="margin: 0; font-size: 13.5px; font-weight: 700; color: #e9edef; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                             ${conv.nombre}
                         </h4>
-                        <span style="font-size: 10.5px; color: #8696a0; flex-shrink: 0;">${conv.ultima_hora ? conv.ultima_hora.split(' ')[1]?.substring(0,5) || '' : ''}</span>
+                        <span style="font-size: 9.5px; font-weight: 800; padding: 1.5px 6px; border-radius: 8px; flex-shrink: 0; background: ${esPendiente ? 'rgba(245, 158, 11, 0.18)' : 'rgba(16, 185, 129, 0.16)'}; color: ${esPendiente ? '#fbbf24' : '#34d399'}; border: 1px solid ${esPendiente ? 'rgba(245, 158, 11, 0.4)' : 'rgba(16, 185, 129, 0.4)'};">
+                            ${esPendiente ? '🟡 Pendiente' : '🟢 Atendido'}
+                        </span>
                     </div>
                     <div style="font-size: 11.5px; color: #8696a0; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                         ${conv.puesto || ''} • ${conv.depto || ''}
@@ -478,6 +503,11 @@ async function seleccionarAdminChat(conv) {
     if (elAcc) {
         if (adminChatState.esAdmin) {
             elAcc.innerHTML = `
+                <button onclick="sellarSolicitudAdminActual()" 
+                        title="Sellar solicitud o acuerdo con folio oficial RH"
+                        style="background: #10b981; color: #052e16; border: none; padding: 5px 11px; border-radius: 7px; font-size: 11.5px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
+                    <i class="ph-bold ph-seal-check"></i> Sellar Solicitud
+                </button>
                 <button onclick="window.open('index.html?vista=rh', '_blank')" 
                         title="Abrir Expediente en Recursos Humanos"
                         style="background: #202c33; color: #e9edef; border: 1px solid #374045; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;">
@@ -625,6 +655,22 @@ function renderizarMensajesAdmin(mantenerScroll = false) {
                         </div>
                         <div style="text-align:right; font-size:10px; color:rgba(255,255,255,0.7); margin-top:6px;">${hora}</div>
                     </div>
+                </div>
+            `;
+        }
+
+        if (m.tipo_mensaje === 'CIERRE_SOLICITUD') {
+            const esRechazo = (m.mensaje || '').includes('(RECHAZADO)');
+            const bgC = esRechazo ? 'rgba(127, 29, 29, 0.85)' : 'rgba(6, 78, 59, 0.88)';
+            const bdC = esRechazo ? '#ef4444' : '#10b981';
+            const txC = esRechazo ? '#fecaca' : '#a7f3d0';
+            return `
+                <div style="margin: 10px auto; max-width: 92%; background: ${bgC}; border: 1px solid ${bdC}; border-radius: 10px; padding: 10px 14px; color: #ffffff; box-shadow: 0 3px 10px rgba(0,0,0,0.2);">
+                    <div style="font-size: 11px; font-weight: 800; color: ${txC}; margin-bottom: 3px; display: flex; justify-content: space-between;">
+                        <span>${esRechazo ? '❌ RESOLUCIÓN RRHH' : '✅ RESOLUCIÓN OFICIAL RRHH'}</span>
+                        <span>${hora}</span>
+                    </div>
+                    <div style="font-size: 12.5px; line-height: 1.45;">${m.mensaje}</div>
                 </div>
             `;
         }
@@ -856,4 +902,84 @@ async function actualizarBadgeAdminGlobal() {
             }
         }
     } catch(e) {}
+}
+
+// ==============================================================================
+// PASO 2: SELLADO DE SOLICITUDES / ACUERDOS EN RRHH
+// ==============================================================================
+async function sellarSolicitudAdminActual() {
+    if (!adminChatState.esAdmin || !adminChatState.chatActual) return;
+    const conv = adminChatState.chatActual;
+    const u = chatState.usuario || {};
+    const miId = String(u.id_empleado || "101").trim();
+    const miNombre = u.nombre_completo || u.nombre || "Ana Lilia Villarreal";
+
+    let estatus = "ATENDIDO";
+    let nota = "";
+
+    if (typeof Swal !== 'undefined') {
+        const res = await Swal.fire({
+            title: '✅ Sellar Solicitud RRHH',
+            html: `
+                <div style="text-align: left;">
+                    <p style="font-size: 13px; color: #475569; margin-bottom: 10px;">
+                        Colaborador: <b>${conv.nombre}</b>
+                    </p>
+                    <label style="font-size: 12px; font-weight: 700; color: #334155; display: block; margin-bottom: 4px;">Estatus de resolución:</label>
+                    <select id="swal-rh-estatus" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 10px; font-size: 13px;">
+                        <option value="AUTORIZADO">✅ Autorizado</option>
+                        <option value="ATENDIDO">📋 Atendido / Archivado</option>
+                        <option value="RECHAZADO">❌ No Autorizado</option>
+                    </select>
+                    <label style="font-size: 12px; font-weight: 700; color: #334155; display: block; margin-bottom: 4px;">Nota / Acuerdo oficial:</label>
+                    <textarea id="swal-rh-nota" rows="3" placeholder="Ej. Justificante recibido y registrado en asistencia / Permiso autorizado..." style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; box-sizing: border-box;"></textarea>
+                </div>
+            `,
+            showCancelButton: true,
+            confirmButtonText: 'Sellar y Notificar',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#10b981',
+            preConfirm: () => {
+                const est = document.getElementById("swal-rh-estatus")?.value || "ATENDIDO";
+                const txt = (document.getElementById("swal-rh-nota")?.value || "").trim();
+                if (!txt) {
+                    Swal.showValidationMessage("Por favor escribe la nota o resolución.");
+                    return false;
+                }
+                return { estatus: est, nota: txt };
+            }
+        });
+        if (!res.isConfirmed) return;
+        estatus = res.value.estatus;
+        nota = res.value.nota;
+    } else {
+        nota = prompt("Nota o resolución de RRHH:") || "";
+        if (!nota.trim()) return;
+    }
+
+    try {
+        const resp = await fetch(`${CHAT_API_URL}/api/chat-admin/cerrar-solicitud/${encodeURIComponent(conv.id_empleado)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                autor_id: miId,
+                autor_nombre: miNombre,
+                estatus: estatus,
+                nota: nota
+            })
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+
+        if (data.mensaje && !adminChatState.mensajes.some(m => m.id === data.mensaje.id)) {
+            adminChatState.mensajes.push(data.mensaje);
+            renderizarMensajesAdmin();
+        }
+        conv.estado_atencion = 'ATENDIDO';
+        conv.ultimo_mensaje = data.mensaje?.mensaje || conv.ultimo_mensaje;
+        renderizarListaAdmin();
+    } catch (e) {
+        console.error("Error al sellar solicitud RH:", e);
+        alert("No se pudo sellar la solicitud.");
+    }
 }

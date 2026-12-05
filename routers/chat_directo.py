@@ -39,8 +39,12 @@ def _asegurar_tabla_chat_directo():
                     reacciones JSONB DEFAULT '{}'::jsonb,
                     metadata_extra JSONB DEFAULT '{}'::jsonb,
                     fecha_hora TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-                    leido BOOLEAN DEFAULT FALSE
+                    leido BOOLEAN DEFAULT FALSE,
+                    es_fijado BOOLEAN DEFAULT FALSE
                 );
+
+                ALTER TABLE public.chat_directo_mensajes
+                ADD COLUMN IF NOT EXISTS es_fijado BOOLEAN DEFAULT FALSE;
 
                 CREATE INDEX IF NOT EXISTS idx_chat_dir_sala 
                     ON public.chat_directo_mensajes(sala_id, fecha_hora ASC);
@@ -304,6 +308,7 @@ def obtener_mensajes_directos(
                     m.metadata_extra,
                     to_char(m.fecha_hora, 'YYYY-MM-DD HH24:MI:SS') AS fecha_hora_str,
                     m.leido,
+                    COALESCE(m.es_fijado, FALSE) AS es_fijado,
                     e.foto_url
                 FROM (
                     SELECT * FROM public.chat_directo_mensajes
@@ -333,6 +338,7 @@ def obtener_mensajes_directos(
                     "metadata_extra": r.metadata_extra or {},
                     "fecha_hora_str": r.fecha_hora_str or "",
                     "leido": bool(r.leido),
+                    "es_fijado": bool(getattr(r, "es_fijado", False)),
                     "foto_url": r.foto_url or f"/fotos/{r.remitente_id}.jpg"
                 })
 
@@ -526,6 +532,40 @@ async def reaccionar_mensaje_directo(mensaje_id: int, payload: ReaccionDirectoPa
         })
 
         return {"status": "success", "reacciones": reacciones}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/mensajes/{mensaje_id}/toggle-fijar")
+async def toggle_fijar_mensaje_directo(mensaje_id: int):
+    """Fija o desfija un acuerdo/recordatorio en la conversación 1 a 1."""
+    try:
+        with engine_personal.begin() as conn:
+            row = conn.execute(
+                text("SELECT COALESCE(es_fijado, FALSE), remitente_id, destinatario_id FROM public.chat_directo_mensajes WHERE id = :mid"),
+                {"mid": mensaje_id}
+            ).fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Mensaje no encontrado")
+
+            nuevo_estado = not bool(row[0])
+            rem_id = str(row[1] or "")
+            dest_id = str(row[2] or "")
+
+            conn.execute(
+                text("UPDATE public.chat_directo_mensajes SET es_fijado = :est WHERE id = :mid"),
+                {"est": nuevo_estado, "mid": mensaje_id}
+            )
+
+        await ws_directo_manager.broadcast_direct(rem_id, dest_id, {
+            "tipo": "FIJADO_DIRECTO_CAMBIO",
+            "mensaje_id": mensaje_id,
+            "es_fijado": nuevo_estado
+        })
+
+        return {"status": "success", "es_fijado": nuevo_estado}
     except HTTPException:
         raise
     except Exception as e:

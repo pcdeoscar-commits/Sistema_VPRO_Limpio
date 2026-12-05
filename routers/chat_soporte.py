@@ -223,7 +223,16 @@ def listar_conversaciones_soporte(
                             FROM public.chat_soporte_mensajes m 
                             WHERE m.id_empleado_consulta = e.id_empleado 
                             ORDER BY m.id DESC LIMIT 1
-                        ) AS ultima_hora
+                        ) AS ultima_hora,
+                        (
+                            SELECT CASE 
+                                WHEN m.tipo_mensaje = 'CIERRE_TICKET' THEN 'RESUELTO'
+                                ELSE 'PENDIENTE'
+                            END
+                            FROM public.chat_soporte_mensajes m
+                            WHERE m.id_empleado_consulta = e.id_empleado
+                            ORDER BY m.id DESC LIMIT 1
+                        ) AS estado_caso
                     FROM public.empleados e
                     WHERE EXISTS (
                         SELECT 1 FROM public.chat_soporte_mensajes m 
@@ -231,6 +240,11 @@ def listar_conversaciones_soporte(
                     )
                     ORDER BY 
                         no_leidos DESC,
+                        CASE WHEN (
+                            SELECT m.tipo_mensaje FROM public.chat_soporte_mensajes m
+                            WHERE m.id_empleado_consulta = e.id_empleado
+                            ORDER BY m.id DESC LIMIT 1
+                        ) = 'CIERRE_TICKET' THEN 1 ELSE 0 END ASC,
                         ultima_hora DESC NULLS LAST,
                         e.nombre ASC
                 """)
@@ -247,7 +261,8 @@ def listar_conversaciones_soporte(
                         "no_leidos": r["no_leidos"] or 0,
                         "ultimo_mensaje": r["ultimo_mensaje"] or "Sin mensajes",
                         "ultimo_tipo_mensaje": r["ultimo_tipo_mensaje"] or "TEXTO",
-                        "ultima_hora": r["ultima_hora"] or ""
+                        "ultima_hora": r["ultima_hora"] or "",
+                        "estado_caso": r["estado_caso"] or "PENDIENTE"
                     })
                 return resultado
             else:
@@ -631,6 +646,167 @@ async def reaccionar_mensaje_soporte(mensaje_id: int, payload: ReaccionSoportePa
         return {"status": "success", "reacciones": reacciones}
     except HTTPException:
         raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class CerrarTicketSoportePayload(BaseModel):
+    autor_id: str
+    autor_nombre: str
+    solucion: str
+
+
+@router.post("/cerrar-ticket/{id_empleado_consulta}")
+async def cerrar_ticket_soporte(id_empleado_consulta: str, payload: CerrarTicketSoportePayload):
+    """
+    Cierra formalmente un caso/ticket de Soporte TI, genera folio consecutivo
+    y publica una tarjeta oficial de cierre en la conversación 1 a 1.
+    """
+    solucion_txt = (payload.solucion or "").strip()
+    if not solucion_txt:
+        raise HTTPException(status_code=400, detail="Indica brevemente la solución aplicada.")
+
+    cons_id_str = str(id_empleado_consulta).strip()
+    aut_id_str = str(payload.autor_id).strip()
+    fec_actual = obtener_ahora_local()
+    fecha_corta = fec_actual.strftime("%Y%m%d")
+
+    try:
+        with engine_personal.begin() as conn:
+            res_seq = conn.execute(text("""
+                SELECT COUNT(*) + 1 AS sig
+                FROM public.chat_soporte_mensajes
+                WHERE tipo_mensaje = 'CIERRE_TICKET'
+                  AND DATE(fecha_hora) = DATE(:fec)
+            """), {"fec": fec_actual}).scalar()
+            folio = f"TI-{fecha_corta}-{int(res_seq or 1):02d}"
+
+            meta = {
+                "folio_ticket": folio,
+                "solucion": solucion_txt,
+                "cerrado_por": payload.autor_nombre,
+                "fecha_cierre": fec_actual.strftime("%d/%m/%Y %H:%M")
+            }
+            texto_cierre = f"TICKET {folio} RESUELTO — {solucion_txt}"
+
+            row = conn.execute(text("""
+                INSERT INTO public.chat_soporte_mensajes (
+                    id_empleado, id_empleado_consulta, autor_id, autor_nombre, autor_rol,
+                    mensaje, tipo_mensaje, metadata_extra, fecha_hora, leido_por_ti, leido_por_empleado
+                ) VALUES (
+                    :cons, :cons, :aut_id, :aut_nom, 'SISTEMAS',
+                    :msj, 'CIERRE_TICKET', CAST(:meta AS jsonb), :fec, TRUE, FALSE
+                )
+                RETURNING id, to_char(fecha_hora, 'YYYY-MM-DD HH24:MI:SS') AS fecha_hora_str
+            """), {
+                "cons": cons_id_str,
+                "aut_id": aut_id_str,
+                "aut_nom": payload.autor_nombre,
+                "msj": texto_cierre,
+                "meta": json.dumps(meta),
+                "fec": fec_actual
+            }).mappings().first()
+
+        msg_obj = {
+            "id": row["id"],
+            "id_empleado": cons_id_str,
+            "id_empleado_consulta": cons_id_str,
+            "autor_id": aut_id_str,
+            "autor_nombre": payload.autor_nombre,
+            "autor_rol": "SISTEMAS",
+            "mensaje": texto_cierre,
+            "tipo_mensaje": "CIERRE_TICKET",
+            "archivo_url": None,
+            "es_fijado": False,
+            "reacciones": {},
+            "metadata_extra": meta,
+            "fecha_hora_str": row["fecha_hora_str"],
+            "leido_por_ti": True,
+            "leido_por_empleado": False,
+            "foto_url": f"/fotos/{aut_id_str}.jpg"
+        }
+
+        await ws_soporte_manager.broadcast_to_room(cons_id_str, {
+            "tipo": "NUEVO_MENSAJE_SOPORTE",
+            "mensaje": msg_obj
+        })
+
+        asyncio.create_task(despachar_notificacion_ayuda_redes(
+            autor_id=aut_id_str,
+            autor_nombre=payload.autor_nombre,
+            id_empleado_consulta=cons_id_str,
+            mensaje=f"✅ {texto_cierre}",
+            foto_url=f"/fotos/{aut_id_str}.jpg"
+        ))
+
+        return {"status": "success", "folio": folio, "mensaje": msg_obj}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error al cerrar ticket TI: {str(e)}")
+
+
+@router.get("/metricas-mes")
+def obtener_metricas_soporte_mes():
+    """
+    Devuelve métricas mensuales de Soporte TI: tickets resueltos en el mes actual,
+    casos pendientes abiertos y bitácora de últimos cierres.
+    """
+    try:
+        ahora = obtener_ahora_local()
+        inicio_mes = ahora.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+        with engine_personal.connect() as conn:
+            resueltos_mes = conn.execute(text("""
+                SELECT COUNT(*)
+                FROM public.chat_soporte_mensajes
+                WHERE tipo_mensaje = 'CIERRE_TICKET'
+                  AND fecha_hora >= :ini
+            """), {"ini": inicio_mes}).scalar() or 0
+
+            pendientes_hoy = conn.execute(text("""
+                SELECT COUNT(*) FROM (
+                    SELECT DISTINCT ON (id_empleado_consulta) id_empleado_consulta, tipo_mensaje
+                    FROM public.chat_soporte_mensajes
+                    WHERE id_empleado_consulta IS NOT NULL
+                    ORDER BY id_empleado_consulta, id DESC
+                ) ult
+                WHERE ult.tipo_mensaje != 'CIERRE_TICKET'
+            """)).scalar() or 0
+
+            recientes = conn.execute(text("""
+                SELECT
+                    m.id,
+                    m.id_empleado_consulta,
+                    COALESCE(e.nombre, m.id_empleado_consulta) AS colaborador,
+                    m.autor_nombre AS atendio,
+                    m.metadata_extra,
+                    to_char(m.fecha_hora, 'DD/MM/YYYY HH24:MI') AS fecha_str
+                FROM public.chat_soporte_mensajes m
+                LEFT JOIN public.empleados e ON TRIM(e.id_empleado) = TRIM(m.id_empleado_consulta)
+                WHERE m.tipo_mensaje = 'CIERRE_TICKET'
+                  AND m.fecha_hora >= :ini
+                ORDER BY m.id DESC
+                LIMIT 25
+            """), {"ini": inicio_mes}).mappings().fetchall()
+
+            lista = []
+            for r in recientes:
+                meta = r["metadata_extra"] or {}
+                lista.append({
+                    "folio": meta.get("folio_ticket", f"TI-{r['id']}"),
+                    "colaborador": r["colaborador"],
+                    "atendio": r["atendio"],
+                    "solucion": meta.get("solucion", ""),
+                    "fecha": r["fecha_str"]
+                })
+
+            return {
+                "mes": ahora.strftime("%m/%Y"),
+                "resueltos_mes": int(resueltos_mes),
+                "pendientes_hoy": int(pendientes_hoy),
+                "tickets": lista
+            }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

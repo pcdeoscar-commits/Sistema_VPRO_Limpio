@@ -317,6 +317,9 @@ function actualizarCabeceraDirecto(conv) {
 
     if (elAcciones) {
         elAcciones.innerHTML = `
+            <button class="chat-btn-icon" onclick="toggleBuscadorMensajesDirecto()" title="Buscar en esta conversación">
+                <i class="ph ph-magnifying-glass"></i>
+            </button>
             <button class="chat-btn-icon" onclick="cargarCanalDirecto()" title="Actualizar mensajes">
                 <i class="ph ph-arrow-clockwise"></i>
             </button>
@@ -327,12 +330,76 @@ function actualizarCabeceraDirecto(conv) {
     }
 }
 
+function toggleBuscadorMensajesDirecto() {
+    let barra = document.getElementById("directo-buscador-msjs");
+    if (barra) {
+        barra.remove();
+        directoChatState.filtroMensaje = "";
+        renderizarMensajesDirecto();
+        return;
+    }
+    const header = document.querySelector(".chat-main-header");
+    if (!header || !header.parentNode) return;
+    barra = document.createElement("div");
+    barra.id = "directo-buscador-msjs";
+    barra.style.cssText = "padding: 8px 14px; background: #182229; border-bottom: 1px solid #222e35; display: flex; align-items: center; gap: 8px;";
+    barra.innerHTML = `
+        <i class="ph ph-magnifying-glass" style="color: #a78bfa;"></i>
+        <input id="directo-input-buscar-msj" type="text" placeholder="Buscar acuerdo, palabra o fecha en este chat..."
+               style="flex: 1; background: #202c33; border: 1px solid #374045; border-radius: 6px; padding: 6px 10px; color: #e9edef; font-size: 12.5px; outline: none;">
+        <button onclick="toggleBuscadorMensajesDirecto()" style="background: none; border: none; color: #8696a0; cursor: pointer; font-size: 15px;" title="Cerrar búsqueda">✕</button>
+    `;
+    header.parentNode.insertBefore(barra, header.nextSibling);
+    const inp = document.getElementById("directo-input-buscar-msj");
+    if (inp) {
+        inp.focus();
+        inp.oninput = (e) => {
+            directoChatState.filtroMensaje = (e.target.value || "").toLowerCase().trim();
+            renderizarMensajesDirecto();
+        };
+    }
+}
+
+function renderizarBannerFijadosDirecto() {
+    const banner = document.getElementById("chat-banner-fijados");
+    if (!banner) return;
+    const fijados = (directoChatState.mensajes || []).filter(m => m.es_fijado);
+    if (fijados.length === 0) {
+        banner.style.display = "none";
+        banner.innerHTML = "";
+        return;
+    }
+    const ultimo = fijados[fijados.length - 1];
+    banner.style.display = "flex";
+    banner.style.cssText = "display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 16px; background: rgba(139, 92, 246, 0.14); border-bottom: 1px solid rgba(139, 92, 246, 0.35); color: #e9edef; font-size: 12.5px;";
+    banner.innerHTML = `
+        <div onclick="document.getElementById('directo-msg-${ultimo.id}')?.scrollIntoView({behavior:'smooth', block:'center'})"
+             style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer;">
+            <span style="color: #a78bfa; font-weight: 800; flex-shrink: 0;">📌 Acuerdo (${fijados.length}):</span>
+            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #cbd5e1;">${escaparHTML(ultimo.mensaje)}</span>
+        </div>
+        <button onclick="toggleFijarMensajeDirecto(${ultimo.id})" title="Marcar acuerdo como cumplido / Desfijar"
+                style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); color: #e9edef; border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer; flex-shrink: 0;">
+            ✓ Cumplido
+        </button>
+    `;
+}
+
 // Renderiza los mensajes con estilo WhatsApp 1-1
 function renderizarMensajesDirecto() {
     const contenedor = document.getElementById("chat-area-mensajes");
     if (!contenedor) return;
 
-    const msjs = directoChatState.mensajes || [];
+    renderizarBannerFijadosDirecto();
+
+    let msjs = directoChatState.mensajes || [];
+    if (directoChatState.filtroMensaje) {
+        const q = directoChatState.filtroMensaje;
+        msjs = msjs.filter(m =>
+            (m.mensaje || '').toLowerCase().includes(q) ||
+            (m.fecha_hora_str || '').toLowerCase().includes(q)
+        );
+    }
     const u = chatState.usuario || {};
     const miId = String(u.id_empleado || "000").trim();
     const convActual = directoChatState.chatActual || {};
@@ -448,6 +515,7 @@ function renderizarMensajesDirecto() {
                     </div>
 
                     <div class="chat-msg-acciones">
+                        <button onclick="toggleFijarMensajeDirecto(${m.id})" title="${m.es_fijado ? 'Desfijar acuerdo' : 'Fijar como acuerdo/recordatorio'}">${m.es_fijado ? '📌' : '📍'}</button>
                         <button onclick="reaccionarMensajeDirecto(${m.id}, '👍')" title="De acuerdo">👍</button>
                         <button onclick="reaccionarMensajeDirecto(${m.id}, '❤️')" title="Me gusta">❤️</button>
                         <button onclick="reaccionarMensajeDirecto(${m.id}, '🆗')" title="Entendido">🆗</button>
@@ -816,6 +884,12 @@ function conectarWebSocketDirecto(usuarioId) {
                         msg.reacciones = data.reacciones;
                         if (chatState.arista === 'directo') renderizarMensajesDirecto();
                     }
+                } else if (data.tipo === "FIJADO_DIRECTO_CAMBIO") {
+                    const msg = directoChatState.mensajes.find(m => m.id === data.mensaje_id);
+                    if (msg) {
+                        msg.es_fijado = data.es_fijado;
+                        if (chatState.arista === 'directo') renderizarMensajesDirecto();
+                    }
                 }
             } catch (err) {
                 console.error("Error al procesar socket directo:", err);
@@ -828,5 +902,23 @@ function conectarWebSocketDirecto(usuarioId) {
 
     } catch (e) {
         console.error("Error al abrir socket directo:", e);
+    }
+}
+
+async function toggleFijarMensajeDirecto(mensajeId) {
+    try {
+        const resp = await fetch(`${CHAT_API_URL}/api/chat-directo/mensajes/${mensajeId}/toggle-fijar`, {
+            method: "POST"
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        const msg = (directoChatState.mensajes || []).find(m => m.id === mensajeId);
+        if (msg) {
+            msg.es_fijado = data.es_fijado;
+            renderizarMensajesDirecto();
+        }
+    } catch (e) {
+        console.error("Error al fijar mensaje directo:", e);
+        alert("No se pudo fijar/desfijar el acuerdo.");
     }
 }

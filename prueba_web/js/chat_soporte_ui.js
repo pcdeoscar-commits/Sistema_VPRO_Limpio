@@ -251,14 +251,28 @@ function renderizarSidebarSoporte() {
         return;
     }
 
+    const totalPendientes = lista.filter(c => (c.estado_caso || 'PENDIENTE') !== 'RESUELTO').length;
+    const totalResueltos = lista.length - totalPendientes;
+
     const html = `
-        <div style="padding: 10px 14px 4px; font-size: 11px; font-weight: 700; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; justify-content: space-between;">
-            <span><i class="ph ph-chats-circle"></i> Solicitudes Soporte TI (${lista.length})</span>
+        <div style="padding: 10px 14px 8px; border-bottom: 1px solid #1f2c34; display: flex; flex-direction: column; gap: 6px;">
+            <div style="font-size: 11px; font-weight: 700; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; justify-content: space-between;">
+                <span><i class="ph ph-chats-circle"></i> Soporte TI (${lista.length})</span>
+                <button onclick="verMetricasSoporteTI()" style="background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 6px; padding: 2px 8px; font-size: 10px; font-weight: 700; cursor: pointer; text-transform: none;">
+                    📊 Métricas
+                </button>
+            </div>
+            <div style="display: flex; gap: 8px; font-size: 10.5px; font-weight: 700;">
+                <span style="color: #fbbf24;">🟡 ${totalPendientes} pendiente${totalPendientes === 1 ? '' : 's'}</span>
+                <span style="color: #475569;">•</span>
+                <span style="color: #34d399;">🟢 ${totalResueltos} resuelto${totalResueltos === 1 ? '' : 's'}</span>
+            </div>
         </div>
         ${lista.map(conv => {
             const esSeleccionado = soporteChatState.chatActual && (String(soporteChatState.chatActual.id_empleado_consulta) === String(conv.id_empleado_consulta));
             const foto = conv.foto_url ? conv.foto_url : `${CHAT_API_URL}/fotos/${conv.id_empleado_consulta}.jpg`;
             const noLeidos = conv.no_leidos || 0;
+            const esResuelto = conv.estado_caso === 'RESUELTO';
 
             return `
                 <div class="chat-op-item ${esSeleccionado ? 'active' : ''}" 
@@ -267,15 +281,17 @@ function renderizarSidebarSoporte() {
                     <div style="position: relative; flex-shrink: 0;">
                         <img src="${foto}" 
                              onerror="this.src='vendor/img/avatar_default.png'" 
-                             style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 2px solid ${noLeidos > 0 ? '#38bdf8' : '#0284c7'};">
+                             style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 2px solid ${noLeidos > 0 ? '#38bdf8' : (esResuelto ? '#10b981' : '#f59e0b')};">
                         ${noLeidos > 0 ? '<span style="position: absolute; bottom: -2px; right: -2px; width: 14px; height: 14px; background: #38bdf8; border-radius: 50%; border: 2px solid #111b21;"></span>' : ''}
                     </div>
                     <div style="flex: 1; min-width: 0;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; gap: 6px;">
                             <h4 style="margin: 0; font-size: 13.5px; font-weight: 700; color: #e9edef; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                 ${conv.nombre}
                             </h4>
-                            <span style="font-size: 10.5px; color: #8696a0; flex-shrink: 0;">${conv.ultima_hora ? conv.ultima_hora.split(' ')[1]?.substring(0,5) || '' : ''}</span>
+                            <span style="font-size: 9.5px; font-weight: 800; padding: 1.5px 6px; border-radius: 8px; flex-shrink: 0; background: ${esResuelto ? 'rgba(16, 185, 129, 0.16)' : 'rgba(245, 158, 11, 0.18)'}; color: ${esResuelto ? '#34d399' : '#fbbf24'}; border: 1px solid ${esResuelto ? 'rgba(16, 185, 129, 0.4)' : 'rgba(245, 158, 11, 0.4)'};">
+                                ${esResuelto ? '🟢 Resuelto' : '🟡 Pendiente'}
+                            </span>
                         </div>
                         <div style="font-size: 11.5px; color: #8696a0; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                             ${conv.puesto || 'Colaborador'} • ${conv.depto || 'General'}
@@ -414,11 +430,27 @@ function actualizarCabeceraSoporte(conv) {
     }
 
     if (elAcciones) {
-        elAcciones.innerHTML = `
-            <button class="chat-btn-icon" onclick="cargarCanalSoporte()" title="Actualizar consultas">
-                <i class="ph ph-arrow-clockwise"></i>
-            </button>
-        `;
+        if (soporteChatState.esTI) {
+            elAcciones.innerHTML = `
+                <button onclick="cerrarTicketSoporteActual()" title="Marcar caso como resuelto con folio"
+                        style="background: #10b981; color: #052e16; border: none; border-radius: 7px; padding: 5px 11px; font-size: 11.5px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
+                    <i class="ph-bold ph-check-circle"></i> Caso Resuelto
+                </button>
+                <button onclick="verMetricasSoporteTI()" title="Ver métricas mensuales de Soporte TI"
+                        style="background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 7px; padding: 5px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;">
+                    📊 Métricas
+                </button>
+                <button class="chat-btn-icon" onclick="cargarCanalSoporte()" title="Actualizar consultas">
+                    <i class="ph ph-arrow-clockwise"></i>
+                </button>
+            `;
+        } else {
+            elAcciones.innerHTML = `
+                <button class="chat-btn-icon" onclick="cargarCanalSoporte()" title="Actualizar consultas">
+                    <i class="ph ph-arrow-clockwise"></i>
+                </button>
+            `;
+        }
     }
 }
 
@@ -513,6 +545,29 @@ function renderizarMensajesSoporte() {
                 <div class="chat-separador-fecha">
                     <span>${formatearFechaSeparador(fechaMsg)}</span>
                 </div>`;
+        }
+
+        if (m.tipo_mensaje === "CIERRE_TICKET") {
+            const meta = m.metadata_extra || {};
+            const folioTk = meta.folio_ticket || `TI-${m.id}`;
+            const solucionTk = meta.solucion || m.mensaje || "Caso atendido y cerrado.";
+            const cerradorTk = meta.cerrado_por || m.autor_nombre || "Sistemas TI";
+            const fechaTk = meta.fecha_cierre || m.fecha_hora_str || "";
+            html += `
+                <div style="margin: 12px auto; max-width: 92%; background: linear-gradient(135deg, rgba(6, 78, 59, 0.92), rgba(4, 120, 87, 0.88)); border: 1px solid #10b981; border-radius: 10px; padding: 10px 14px; color: #ecfdf5; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.2); text-align: left;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 11.5px; font-weight: 800; color: #6ee7b7;">
+                        <span>✅ TICKET ${escaparHTML(folioTk)} RESUELTO</span>
+                        <span style="font-weight: 600; color: #a7f3d0; font-size: 10.5px;">${escaparHTML(fechaTk)}</span>
+                    </div>
+                    <div style="font-size: 13px; line-height: 1.4; color: #ffffff; margin-bottom: 4px;">
+                        <b>Solución:</b> ${escaparHTML(solucionTk)}
+                    </div>
+                    <div style="font-size: 11px; color: #a7f3d0;">
+                        Atendido por: <b>${escaparHTML(cerradorTk)}</b>
+                    </div>
+                </div>
+            `;
+            return;
         }
 
         const autorNorm = (m.autor_nombre || "").toUpperCase().trim();
@@ -895,5 +950,131 @@ function conectarWebSocketSoporte(idEmpleadoConsulta) {
 
     } catch (e) {
         console.error("Error al abrir socket de soporte:", e);
+    }
+}
+
+// ==============================================================================
+// PASO 1: TICKETS Y MÉTRICAS DE SOPORTE TI
+// ==============================================================================
+async function cerrarTicketSoporteActual() {
+    if (!soporteChatState.esTI || !soporteChatState.chatActual) return;
+    const conv = soporteChatState.chatActual;
+    const u = chatState.usuario || {};
+    const miId = String(u.id_empleado || "000").trim();
+    const miNombre = u.nombre_completo || u.nombre || "Sistemas TI";
+
+    let solucion = "";
+    if (typeof Swal !== 'undefined') {
+        const res = await Swal.fire({
+            title: '✅ Marcar Caso como Resuelto',
+            html: `
+                <p style="font-size: 13px; color: #475569; margin-bottom: 10px;">
+                    Se generará un folio oficial de Soporte TI para <b>${escaparHTML(conv.nombre)}</b>.
+                </p>
+                <textarea id="swal-solucion-ti" rows="3" placeholder="Describe brevemente la solución aplicada (ej. Se cambió cable HDMI / Se restableció red)..." style="width: 100%; padding: 9px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; box-sizing: border-box;"></textarea>
+            `,
+            showCancelButton: true,
+            confirmButtonText: 'Generar Folio y Cerrar',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#10b981',
+            preConfirm: () => {
+                const txt = (document.getElementById("swal-solucion-ti")?.value || "").trim();
+                if (!txt) {
+                    Swal.showValidationMessage("Por favor indica brevemente qué solución se aplicó.");
+                    return false;
+                }
+                return txt;
+            }
+        });
+        if (!res.isConfirmed) return;
+        solucion = res.value;
+    } else {
+        solucion = prompt("Describe brevemente la solución aplicada:") || "";
+        if (!solucion.trim()) return;
+    }
+
+    try {
+        const resp = await fetch(`${CHAT_API_URL}/api/chat-soporte/cerrar-ticket/${encodeURIComponent(conv.id_empleado_consulta)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                autor_id: miId,
+                autor_nombre: miNombre,
+                solucion: solucion
+            })
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+
+        if (data.mensaje && !soporteChatState.mensajes.some(m => m.id === data.mensaje.id)) {
+            soporteChatState.mensajes.push(data.mensaje);
+            renderizarMensajesSoporte();
+        }
+        conv.estado_caso = 'RESUELTO';
+        conv.ultimo_mensaje = data.mensaje?.mensaje || conv.ultimo_mensaje;
+        renderizarSidebarSoporte();
+    } catch (e) {
+        console.error("Error al cerrar ticket TI:", e);
+        alert("No se pudo cerrar el ticket en este momento.");
+    }
+}
+
+async function verMetricasSoporteTI() {
+    try {
+        const resp = await fetch(`${CHAT_API_URL}/api/chat-soporte/metricas-mes`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+
+        const filasHtml = (data.tickets && data.tickets.length > 0)
+            ? data.tickets.map(t => `
+                <tr style="border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 12px;">
+                    <td style="padding: 6px 8px; font-weight: 700; color: #0284c7; white-space: nowrap;">${escaparHTML(t.folio)}</td>
+                    <td style="padding: 6px 8px; color: #1e293b;">${escaparHTML(t.colaborador)}</td>
+                    <td style="padding: 6px 8px; color: #334155;">${escaparHTML(t.solucion)}</td>
+                    <td style="padding: 6px 8px; color: #64748b; white-space: nowrap;">${escaparHTML(t.fecha)}</td>
+                </tr>
+            `).join("")
+            : `<tr><td colspan="4" style="padding: 16px; text-align: center; color: #64748b; font-size: 12.5px;">Aún no hay tickets cerrados en este mes.</td></tr>`;
+
+        const html = `
+            <div style="text-align: left;">
+                <div style="display: flex; gap: 10px; margin-bottom: 14px;">
+                    <div style="flex: 1; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 10px; text-align: center;">
+                        <div style="font-size: 22px; font-weight: 800; color: #059669;">${data.resueltos_mes}</div>
+                        <div style="font-size: 11px; font-weight: 700; color: #065f46;">Resueltos en el mes (${escaparHTML(data.mes)})</div>
+                    </div>
+                    <div style="flex: 1; background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 10px; text-align: center;">
+                        <div style="font-size: 22px; font-weight: 800; color: #d97706;">${data.pendientes_hoy}</div>
+                        <div style="font-size: 11px; font-weight: 700; color: #92400e;">Pendientes abiertos</div>
+                    </div>
+                </div>
+                <div style="max-height: 280px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px;">
+                    <table style="width: 100%; border-collapse: collapse;">
+                        <thead style="background: #f8fafc; position: sticky; top: 0;">
+                            <tr style="font-size: 11px; color: #475569; text-align: left; border-bottom: 1px solid #cbd5e1;">
+                                <th style="padding: 7px 8px;">Folio</th>
+                                <th style="padding: 7px 8px;">Colaborador</th>
+                                <th style="padding: 7px 8px;">Solución</th>
+                                <th style="padding: 7px 8px;">Fecha</th>
+                            </tr>
+                        </thead>
+                        <tbody>${filasHtml}</tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                title: '📊 Métricas de Soporte TI',
+                html: html,
+                width: 680,
+                confirmButtonText: 'Cerrar',
+                confirmButtonColor: '#0284c7'
+            });
+        }
+    } catch (e) {
+        console.error("Error cargando métricas TI:", e);
+        alert("No se pudieron cargar las métricas de Soporte TI.");
     }
 }

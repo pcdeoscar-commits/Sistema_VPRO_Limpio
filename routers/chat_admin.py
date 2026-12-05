@@ -170,7 +170,13 @@ def listar_conversaciones_admin(
                             FROM public.chat_admin_mensajes m 
                             WHERE m.id_empleado = e.id_empleado 
                             ORDER BY m.id DESC LIMIT 1
-                        ) AS ultima_hora
+                        ) AS ultima_hora,
+                        (
+                            SELECT m.autor_id
+                            FROM public.chat_admin_mensajes m
+                            WHERE m.id_empleado = e.id_empleado
+                            ORDER BY m.id DESC LIMIT 1
+                        ) AS ultimo_autor_id
                     FROM public.empleados e
                     WHERE e.estatus_empleado = 'ACTIVO' OR e.estatus_empleado IS NULL
                     ORDER BY 
@@ -184,6 +190,13 @@ def listar_conversaciones_admin(
                 for r in rows:
                     # Mostrar si tiene mensajes o permisos pendientes o si es relevante
                     if r["ultimo_mensaje"] or r["permisos_pendientes"] > 0 or r["no_leidos"] > 0:
+                        ult_tipo = r["ultimo_tipo_mensaje"] or "TEXTO"
+                        ult_aut = str(r["ultimo_autor_id"] or "").strip()
+                        pendiente_atencion = (
+                            (r["permisos_pendientes"] or 0) > 0
+                            or (r["no_leidos"] or 0) > 0
+                            or (ult_tipo not in ("CIERRE_SOLICITUD", "RESOLUCION_PERMISO") and ult_aut != "101")
+                        )
                         resultado.append({
                             "id_empleado": str(r["id_empleado"]),
                             "nombre": r["nombre"],
@@ -193,8 +206,9 @@ def listar_conversaciones_admin(
                             "no_leidos": r["no_leidos"] or 0,
                             "permisos_pendientes": r["permisos_pendientes"] or 0,
                             "ultimo_mensaje": r["ultimo_mensaje"] or ("📋 Permiso pendiente de revisión" if r["permisos_pendientes"] > 0 else "Sin mensajes"),
-                            "ultimo_tipo_mensaje": r["ultimo_tipo_mensaje"] or "TEXTO",
-                            "ultima_hora": r["ultima_hora"] or ""
+                            "ultimo_tipo_mensaje": ult_tipo,
+                            "ultima_hora": r["ultima_hora"] or "",
+                            "estado_atencion": "PENDIENTE" if pendiente_atencion else "ATENDIDO"
                         })
                 return resultado
             else:
@@ -389,6 +403,93 @@ async def subir_adjunto_chat_admin(
             "archivo_url": url_publica,
             "filename": nombre_limpio
         }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class SellarSolicitudAdminPayload(BaseModel):
+    autor_id: str
+    autor_nombre: str
+    estatus: str = "ATENDIDO"  # AUTORIZADO, ATENDIDO, RECHAZADO
+    nota: str
+
+
+@router.post("/cerrar-solicitud/{id_empleado}")
+async def sellar_solicitud_admin(id_empleado: str, payload: SellarSolicitudAdminPayload):
+    """
+    Sella formalmente una solicitud/aclaración en el chat de RRHH con folio consecutivo
+    y la publica como tarjeta oficial en la conversación 1 a 1.
+    """
+    nota_txt = (payload.nota or "").strip()
+    if not nota_txt:
+        raise HTTPException(status_code=400, detail="Indica brevemente la resolución o acuerdo.")
+
+    est_upper = (payload.estatus or "ATENDIDO").upper().strip()
+    if est_upper not in ("AUTORIZADO", "ATENDIDO", "RECHAZADO"):
+        est_upper = "ATENDIDO"
+
+    emp_id_str = str(id_empleado).strip()
+    aut_id_str = str(payload.autor_id).strip()
+    ahora = datetime.datetime.now()
+    fecha_corta = ahora.strftime("%Y%m%d")
+
+    try:
+        with engine_personal.begin() as conn:
+            seq = conn.execute(text("""
+                SELECT COUNT(*) + 1
+                FROM public.chat_admin_mensajes
+                WHERE tipo_mensaje = 'CIERRE_SOLICITUD'
+                  AND DATE(fecha_hora) = DATE(:fec)
+            """), {"fec": ahora}).scalar() or 1
+            folio = f"RH-{fecha_corta}-{int(seq):02d}"
+
+            icono = "❌" if est_upper == "RECHAZADO" else "✅"
+            texto = f"{icono} FOLIO {folio} ({est_upper}): {nota_txt}"
+
+            row = conn.execute(text("""
+                INSERT INTO public.chat_admin_mensajes (
+                    id_empleado, autor_id, autor_nombre, autor_rol, mensaje,
+                    tipo_mensaje, fecha_hora, leido_por_admin, leido_por_empleado
+                ) VALUES (
+                    :emp_id, :aut_id, :aut_nom, 'ADMIN', :msj,
+                    'CIERRE_SOLICITUD', :fec, TRUE, FALSE
+                )
+                RETURNING id, to_char(fecha_hora, 'YYYY-MM-DD HH24:MI:SS') AS fecha_hora_str
+            """), {
+                "emp_id": emp_id_str,
+                "aut_id": aut_id_str,
+                "aut_nom": payload.autor_nombre,
+                "msj": texto,
+                "fec": ahora
+            }).mappings().first()
+
+        msg_obj = {
+            "id": row["id"],
+            "id_empleado": emp_id_str,
+            "autor_id": aut_id_str,
+            "autor_nombre": payload.autor_nombre,
+            "autor_rol": "ADMIN",
+            "mensaje": texto,
+            "tipo_mensaje": "CIERRE_SOLICITUD",
+            "archivo_url": None,
+            "fecha_hora_str": row["fecha_hora_str"],
+            "leido_por_admin": True,
+            "leido_por_empleado": False,
+            "foto_url": f"/fotos/{aut_id_str}.jpg"
+        }
+
+        await ws_admin_manager.broadcast_to_room(emp_id_str, msg_obj)
+        asyncio.create_task(despachar_notificacion_rrhh(
+            autor_id=aut_id_str,
+            autor_nombre=payload.autor_nombre,
+            id_empleado_hilo=emp_id_str,
+            mensaje=texto,
+            foto_url=f"/fotos/{aut_id_str}.jpg"
+        ))
+
+        return {"status": "success", "folio": folio, "mensaje": msg_obj}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

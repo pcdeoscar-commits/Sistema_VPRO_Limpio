@@ -402,9 +402,12 @@ function renderizarListaAdmin() {
     const totalAtend = lista.length - totalPend;
 
     const encabezado = `
-        <div style="padding: 9px 14px; border-bottom: 1px solid #1f2c34; display: flex; flex-direction: column; gap: 4px;">
-            <div style="font-size: 11px; font-weight: 700; color: #a5b4fc; text-transform: uppercase; letter-spacing: 0.5px;">
-                <i class="ph ph-buildings"></i> Bandeja RRHH (${lista.length})
+        <div style="padding: 9px 14px; border-bottom: 1px solid #1f2c34; display: flex; flex-direction: column; gap: 5px;">
+            <div style="font-size: 11px; font-weight: 700; color: #a5b4fc; text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; justify-content: space-between;">
+                <span><i class="ph ph-buildings"></i> Bandeja RRHH (${lista.length})</span>
+                <button onclick="verMetricasRRHH()" style="background: rgba(99, 102, 241, 0.16); color: #a5b4fc; border: 1px solid rgba(129, 140, 248, 0.4); border-radius: 6px; padding: 2px 8px; font-size: 10px; font-weight: 700; cursor: pointer; text-transform: none;">
+                    📊 Métricas
+                </button>
             </div>
             <div style="display: flex; gap: 8px; font-size: 10.5px; font-weight: 700;">
                 <span style="color: #fbbf24;">🟡 ${totalPend} por atender</span>
@@ -508,6 +511,11 @@ async function seleccionarAdminChat(conv) {
                         style="background: #10b981; color: #052e16; border: none; padding: 5px 11px; border-radius: 7px; font-size: 11.5px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
                     <i class="ph-bold ph-seal-check"></i> Sellar Solicitud
                 </button>
+                <button onclick="verMetricasRRHH()" 
+                        title="Ver métricas y folios sellados de RRHH"
+                        style="background: rgba(99, 102, 241, 0.16); color: #a5b4fc; border: 1px solid rgba(129, 140, 248, 0.4); border-radius: 7px; padding: 5px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;">
+                    📊 Métricas
+                </button>
                 <button onclick="window.open('index.html?vista=rh', '_blank')" 
                         title="Abrir Expediente en Recursos Humanos"
                         style="background: #202c33; color: #e9edef; border: 1px solid #374045; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;">
@@ -604,7 +612,7 @@ function renderizarMensajesAdmin(mantenerScroll = false) {
             const tieneArch = !!m.archivo_url;
 
             return `
-                <div class="chat-msg-row ${esMio ? 'me' : 'other'}" style="display:flex; justify-content:${esMio ? 'flex-end' : 'flex-start'}; margin-bottom:10px;">
+                <div id="admin-folio-${m.id}" class="chat-msg-row ${esMio ? 'me' : 'other'}" style="display:flex; justify-content:${esMio ? 'flex-end' : 'flex-start'}; margin-bottom:10px; transition: box-shadow 0.3s;">
                     <div style="max-width: 85%; width: 440px; background: #1e1b4b; border: 1.5px solid #818cf8; border-radius: 12px; padding: 14px; box-shadow: 0 4px 12px rgba(99,102,241,0.25); color: #e0e7ff;">
                         <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #3730a3; padding-bottom:8px; margin-bottom:10px;">
                             <div style="display:flex; align-items:center; gap:8px; font-weight:800; font-size:13.5px; color:#c7d2fe;">
@@ -644,7 +652,7 @@ function renderizarMensajesAdmin(mantenerScroll = false) {
             const titleColor = esAprobado ? '#6ee7b7' : '#fca5a5';
 
             return `
-                <div class="chat-msg-row ${esMio ? 'me' : 'other'}" style="display:flex; justify-content:${esMio ? 'flex-end' : 'flex-start'}; margin-bottom:10px;">
+                <div id="admin-folio-${m.id}" class="chat-msg-row ${esMio ? 'me' : 'other'}" style="display:flex; justify-content:${esMio ? 'flex-end' : 'flex-start'}; margin-bottom:10px; transition: box-shadow 0.3s;">
                     <div style="max-width: 85%; width: 420px; background: ${bgCard}; border: 1.5px solid ${borderCard}; border-radius: 12px; padding: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.25); color: #ffffff;">
                         <div style="display:flex; align-items:center; gap:8px; font-weight:800; font-size:13.5px; color:${titleColor}; border-bottom:1px solid rgba(255,255,255,0.15); padding-bottom:8px; margin-bottom:8px;">
                             <i class="ph ${esAprobado ? 'ph-check-circle' : 'ph-x-circle'}" style="font-size:20px;"></i>
@@ -665,7 +673,7 @@ function renderizarMensajesAdmin(mantenerScroll = false) {
             const bdC = esRechazo ? '#ef4444' : '#10b981';
             const txC = esRechazo ? '#fecaca' : '#a7f3d0';
             return `
-                <div style="margin: 10px auto; max-width: 92%; background: ${bgC}; border: 1px solid ${bdC}; border-radius: 10px; padding: 10px 14px; color: #ffffff; box-shadow: 0 3px 10px rgba(0,0,0,0.2);">
+                <div id="admin-folio-${m.id}" style="margin: 10px auto; max-width: 92%; background: ${bgC}; border: 1px solid ${bdC}; border-radius: 10px; padding: 10px 14px; color: #ffffff; box-shadow: 0 3px 10px rgba(0,0,0,0.2); transition: box-shadow 0.3s;">
                     <div style="font-size: 11px; font-weight: 800; color: ${txC}; margin-bottom: 3px; display: flex; justify-content: space-between;">
                         <span>${esRechazo ? '❌ RESOLUCIÓN RRHH' : '✅ RESOLUCIÓN OFICIAL RRHH'}</span>
                         <span>${hora}</span>
@@ -981,5 +989,96 @@ async function sellarSolicitudAdminActual() {
     } catch (e) {
         console.error("Error al sellar solicitud RH:", e);
         alert("No se pudo sellar la solicitud.");
+    }
+}
+
+async function verMetricasRRHH() {
+    try {
+        const base = (typeof CHAT_API_URL !== 'undefined' && CHAT_API_URL) || (typeof API_URL !== 'undefined' && API_URL) || '';
+        const resp = await fetch(`${base}/api/chat-admin/metricas-mes`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+
+        const filasHtml = (data.registros && data.registros.length > 0)
+            ? data.registros.map(r => `
+                <tr onclick="irAChatDesdeFolioRH('${String(r.id_empleado || '').replace(/'/g, '')}', ${Number(r.id_mensaje || 0)})"
+                    title="Clic para abrir el chat completo con ${r.colaborador}"
+                    style="border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 12px; cursor: pointer; transition: background 0.15s;"
+                    onmouseover="this.style.background='#eef2ff'" onmouseout="this.style.background='transparent'">
+                    <td style="padding: 7px 8px; font-weight: 800; color: #4f46e5; white-space: nowrap; text-decoration: underline;">${r.folio}</td>
+                    <td style="padding: 7px 8px; color: #1e293b;">${r.colaborador}</td>
+                    <td style="padding: 7px 8px; color: #334155;">${r.detalle}</td>
+                    <td style="padding: 7px 8px; color: #64748b; white-space: nowrap;">${r.fecha}</td>
+                </tr>
+            `).join("")
+            : `<tr><td colspan="4" style="padding: 16px; text-align: center; color: #64748b; font-size: 12.5px;">Aún no hay solicitudes selladas en este mes.</td></tr>`;
+
+        const html = `
+            <div style="text-align: left;">
+                <p style="font-size: 12px; color: #64748b; margin: 0 0 10px 0;">
+                    💡 Haz clic en cualquier <b>Folio</b> para abrir el chat completo de ese colaborador y revisar los antecedentes.
+                </p>
+                <div style="display: flex; gap: 10px; margin-bottom: 14px;">
+                    <div style="flex: 1; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 10px; text-align: center;">
+                        <div style="font-size: 22px; font-weight: 800; color: #059669;">${data.atendidos_mes}</div>
+                        <div style="font-size: 11px; font-weight: 700; color: #065f46;">Atendidos / Sellados (${data.mes})</div>
+                    </div>
+                    <div style="flex: 1; background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 10px; text-align: center;">
+                        <div style="font-size: 22px; font-weight: 800; color: #d97706;">${data.pendientes_hoy}</div>
+                        <div style="font-size: 11px; font-weight: 700; color: #92400e;">Pendientes por atender</div>
+                    </div>
+                </div>
+                <div style="max-height: 280px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px;">
+                    <table style="width: 100%; border-collapse: collapse;">
+                        <thead style="background: #f8fafc; position: sticky; top: 0;">
+                            <tr style="font-size: 11px; color: #475569; text-align: left; border-bottom: 1px solid #cbd5e1;">
+                                <th style="padding: 7px 8px;">Folio</th>
+                                <th style="padding: 7px 8px;">Colaborador</th>
+                                <th style="padding: 7px 8px;">Resolución / Nota</th>
+                                <th style="padding: 7px 8px;">Fecha</th>
+                            </tr>
+                        </thead>
+                        <tbody>${filasHtml}</tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                title: '📊 Métricas de RRHH',
+                html: html,
+                width: 680,
+                confirmButtonText: 'Cerrar',
+                confirmButtonColor: '#6366f1'
+            });
+        }
+    } catch (e) {
+        console.error("Error cargando métricas RRHH:", e);
+        alert("No se pudieron cargar las métricas de RRHH.");
+    }
+}
+
+async function irAChatDesdeFolioRH(idEmpleado, idMensaje) {
+    if (typeof Swal !== 'undefined') Swal.close();
+    if (!idEmpleado) return;
+
+    const conv = (adminChatState.conversaciones || []).find(
+        c => String(c.id_empleado) === String(idEmpleado)
+    );
+    if (conv) {
+        await seleccionarAdminChat(conv);
+        if (idMensaje) {
+            setTimeout(() => {
+                const el = document.getElementById(`admin-folio-${idMensaje}`);
+                if (el) {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el.style.boxShadow = '0 0 0 3px #818cf8, 0 4px 20px rgba(99, 102, 241, 0.5)';
+                    setTimeout(() => {
+                        el.style.boxShadow = '0 3px 10px rgba(0,0,0,0.2)';
+                    }, 2200);
+                }
+            }, 150);
+        }
     }
 }

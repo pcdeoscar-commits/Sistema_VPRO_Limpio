@@ -494,6 +494,91 @@ async def sellar_solicitud_admin(id_empleado: str, payload: SellarSolicitudAdmin
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.get("/metricas-mes")
+def obtener_metricas_admin_mes():
+    """
+    Devuelve métricas mensuales de RRHH: solicitudes selladas y permisos dictaminados
+    en el mes actual, casos pendientes por atender, y bitácora con enlace directo al chat.
+    """
+    try:
+        ahora = datetime.datetime.now()
+        inicio_mes = ahora.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+        with engine_personal.connect() as conn:
+            atendidos_mes = conn.execute(text("""
+                SELECT COUNT(*)
+                FROM public.chat_admin_mensajes
+                WHERE tipo_mensaje IN ('CIERRE_SOLICITUD', 'RESOLUCION_PERMISO')
+                  AND fecha_hora >= :ini
+            """), {"ini": inicio_mes}).scalar() or 0
+
+            pendientes_hoy = conn.execute(text("""
+                SELECT COUNT(*)
+                FROM public.empleados e
+                WHERE (e.estatus_empleado = 'ACTIVO' OR e.estatus_empleado IS NULL)
+                  AND (
+                      EXISTS (
+                          SELECT 1 FROM public.rh_permisos p
+                          WHERE p.id_empleado = e.id_empleado AND p.estatus = 'PENDIENTE'
+                      )
+                      OR EXISTS (
+                          SELECT 1 FROM public.chat_admin_mensajes m
+                          WHERE m.id_empleado = e.id_empleado AND m.leido_por_admin = FALSE
+                      )
+                  )
+            """)).scalar() or 0
+
+            recientes = conn.execute(text("""
+                SELECT
+                    m.id,
+                    m.id_empleado,
+                    COALESCE(e.nombre, m.id_empleado) AS colaborador,
+                    m.tipo_mensaje,
+                    m.mensaje,
+                    to_char(m.fecha_hora, 'DD/MM/YYYY HH24:MI') AS fecha_str
+                FROM public.chat_admin_mensajes m
+                LEFT JOIN public.empleados e ON TRIM(e.id_empleado) = TRIM(m.id_empleado)
+                WHERE m.tipo_mensaje IN ('CIERRE_SOLICITUD', 'RESOLUCION_PERMISO')
+                  AND m.fecha_hora >= :ini
+                ORDER BY m.id DESC
+                LIMIT 25
+            """), {"ini": inicio_mes}).mappings().fetchall()
+
+            lista = []
+            for r in recientes:
+                txt = str(r["mensaje"] or "")
+                folio = f"RH-{r['id']}"
+                detalle = txt
+                if "FOLIO " in txt:
+                    partes = txt.split("FOLIO ", 1)[1].split(":", 1)
+                    folio = partes[0].strip()
+                    if len(partes) > 1:
+                        detalle = partes[1].strip()
+                elif "Folio:" in txt:
+                    for linea in txt.splitlines():
+                        if "Folio:" in linea:
+                            folio = linea.split("Folio:", 1)[1].replace("*", "").strip()
+                            break
+
+                lista.append({
+                    "id_mensaje": int(r["id"]),
+                    "id_empleado": str(r["id_empleado"] or ""),
+                    "folio": folio,
+                    "colaborador": r["colaborador"],
+                    "detalle": detalle[:140],
+                    "fecha": r["fecha_str"]
+                })
+
+            return {
+                "mes": ahora.strftime("%m/%Y"),
+                "atendidos_mes": int(atendidos_mes),
+                "pendientes_hoy": int(pendientes_hoy),
+                "registros": lista
+            }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.websocket("/ws/{id_empleado}")
 async def websocket_chat_admin(
     websocket: WebSocket,

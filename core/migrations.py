@@ -31,7 +31,9 @@ def aplicar_migraciones_automaticas():
                 ALTER TABLE public.inventario 
                 ADD COLUMN IF NOT EXISTS frecuencia_mantenimiento_dias integer,
                 ADD COLUMN IF NOT EXISTS fecha_ultimo_mantenimiento date,
-                ADD COLUMN IF NOT EXISTS fecha_proximo_mantenimiento date;
+                ADD COLUMN IF NOT EXISTS fecha_proximo_mantenimiento date,
+                ADD COLUMN IF NOT EXISTS departamento character varying(40),
+                ADD COLUMN IF NOT EXISTS codigo_activo character varying(40);
             """)
 
             # 3. Columnas en public.historial_equipo

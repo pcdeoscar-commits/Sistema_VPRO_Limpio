@@ -55,134 +55,118 @@ router = APIRouter(tags=["🛠️ Inventario General"])
 
 
 @router.get("/api/inventario")
-
-
 def obtener_inventario():
-
-
-    """Consulta todo el catálogo de inventario maestro ordenado por código."""
-
-
+    """Consulta todo el catálogo de inventario maestro ordenado por código activo y código."""
     try:
-
+        emp_map = {}
+        try:
+            with engine_personal.connect() as pconn:
+                emp_rows = pconn.execute(
+                    text("SELECT id_empleado, encode(nombre::bytea, 'hex') FROM public.empleados")
+                ).fetchall()
+                for er in emp_rows:
+                    emp_map[str(er[0]).strip()] = safe_decode_hex(er[1]).strip()
+        except Exception:
+            pass
 
         with get_db_cursor("db_inventario", cursor_factory=RealDictCursor) as cursor:
-
-
-            cursor.execute("SELECT * FROM inventario ORDER BY codigo ASC;")
-
-
+            cursor.execute("SELECT * FROM inventario ORDER BY codigo_activo ASC NULLS LAST, codigo ASC;")
             inventario = cursor.fetchall()
 
+        for item in inventario:
+            resp = str(item.get("responsable") or "").strip()
+            if resp == "RESGUARDO_AREA":
+                item["responsable_nombre"] = "Resguardo de Área"
+            elif resp in emp_map:
+                item["responsable_nombre"] = emp_map[resp]
+            elif resp:
+                item["responsable_nombre"] = resp
+            else:
+                item["responsable_nombre"] = ""
 
         return inventario
-
-
     except Exception as e:
-
-
         raise HTTPException(status_code=500, detail=f"Error en BD: {str(e)}")
 
 
+DEPTO_PREFIJO_ACTIVO = {
+    "PRODUCCION": "PRO",
+    "ADMINISTRACION": "ADM",
+    "EDICION": "EDI",
+    "SISTEMAS": "SIS",
+    "VENTAS": "VEN",
+}
 
+
+def _generar_siguiente_codigo_activo(cursor, depto: str) -> str:
+    pref = DEPTO_PREFIJO_ACTIVO.get((depto or "").upper().strip(), "PRO")
+    patron = f"VP-{pref}-%"
+    cursor.execute(
+        "SELECT codigo_activo FROM inventario WHERE codigo_activo LIKE %s;",
+        (patron,)
+    )
+    max_num = 0
+    for row in cursor.fetchall():
+        val = row[0] if isinstance(row, tuple) else row.get("codigo_activo")
+        m = re.search(r'(\d+)$', str(val or ""))
+        if m:
+            num = int(m.group(1))
+            if num > max_num:
+                max_num = num
+    return f"VP-{pref}-{max_num + 1:04d}"
 
 
 @router.post("/api/inventario/guardar")
-
-
 def guardar_inventario(payload: dict):
-
-
     """Inserta o actualiza un equipo en inventario."""
-
-
     try:
-
+        data = dict(payload)
+        depto = (data.get("departamento") or "PRODUCCION").strip().upper()
+        if depto not in DEPTO_PREFIJO_ACTIVO:
+            depto = "PRODUCCION"
+        data["departamento"] = depto
 
         with get_db_cursor("db_inventario", commit=True) as cursor:
-
-
             cursor.execute(
-
-
-                "SELECT codigo FROM inventario WHERE codigo = %s;", (payload["codigo"],)
-
-
+                "SELECT codigo, codigo_activo FROM inventario WHERE codigo = %s;",
+                (data["codigo"],)
             )
-
-
             existe = cursor.fetchone()
 
-
-
-
+            cod_activo = (data.get("codigo_activo") or "").strip().upper()
+            if not cod_activo:
+                if existe and existe[1]:
+                    cod_activo = existe[1]
+                else:
+                    cod_activo = _generar_siguiente_codigo_activo(cursor, depto)
+            data["codigo_activo"] = cod_activo
 
             if existe:
-
-
                 query = """
-
-
                     UPDATE inventario SET
-
-
                         responsiva = %(responsiva)s, fecha_compra = %(fecha_compra)s,
-
-
                         descripcion = %(descripcion)s, marca = %(marca)s, modelo = %(modelo)s,
-
-
                         serie = %(serie)s, responsable = %(responsable)s, estado = %(estado)s,
-
-
-                        ubicacion = %(ubicacion)s, observaciones = %(observaciones)s
-
-
+                        ubicacion = %(ubicacion)s, observaciones = %(observaciones)s,
+                        departamento = %(departamento)s, codigo_activo = %(codigo_activo)s
                     WHERE codigo = %(codigo)s;
-
-
                 """
-
-
             else:
-
-
                 query = """
-
-
                     INSERT INTO inventario (
-
-
                         codigo, responsiva, fecha_compra, descripcion, marca, modelo,
-
-
-                        serie, responsable, estado, ubicacion, observaciones
-
-
+                        serie, responsable, estado, ubicacion, observaciones,
+                        departamento, codigo_activo
                     ) VALUES (
-
-
                         %(codigo)s, %(responsiva)s, %(fecha_compra)s, %(descripcion)s, %(marca)s, %(modelo)s,
-
-
-                        %(serie)s, %(responsable)s, %(estado)s, %(ubicacion)s, %(observaciones)s
-
-
+                        %(serie)s, %(responsable)s, %(estado)s, %(ubicacion)s, %(observaciones)s,
+                        %(departamento)s, %(codigo_activo)s
                     );
-
-
                 """
+            cursor.execute(query, data)
 
-
-            cursor.execute(query, payload)
-
-
-        return {"status": "ok", "mensaje": "Inventario guardado"}
-
-
+        return {"status": "ok", "mensaje": "Inventario guardado", "codigo_activo": cod_activo}
     except Exception as e:
-
-
         raise HTTPException(status_code=500, detail=f"Error al guardar: {str(e)}")
 
 

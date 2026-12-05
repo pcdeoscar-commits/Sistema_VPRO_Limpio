@@ -6223,87 +6223,72 @@
                 <div id="subcat-inventario" class="subcat-container" style="display: none;">
 
                     <div style="margin-bottom: 16px;">
-
                         <h3 style="margin: 0; color: #0f172a; display: flex; align-items: center; gap: 8px; font-size: 18px;">
-
                             🛠️ Control e Inventario de Hardware VPRO
-
                         </h3>
-
-                        <p style="color: var(--text-muted); font-size: 13px; margin: 3px 0 0 0;">Módulo de Altas, Bajas, Diagnóstico y Trazabilidad de Equipamiento Técnico.</p>
-
+                        <p style="color: var(--text-muted); font-size: 13px; margin: 3px 0 0 0;">Módulo de Altas, Bajas, Resguardo por Departamento/Empleado y Trazabilidad de Equipamiento.</p>
                     </div>
 
-
+                    <!-- KPIs Resumen Activos por Empresa y Departamento -->
+                    <div id="inv-resumen-kpis" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px;"></div>
 
                     <!-- Acordeón Resumen Inventario -->
-
                     <button class="cat-accordion-btn" onclick="toggleAcordeonCat('acc-inv')">
-
                         <span style="display: flex; align-items: center; gap: 8px;">
-
                             <i class="ph ph-barcode"></i> Ver Catálogo Completo de Hardware (<span id="badge-count-inv">0</span> piezas)
-
                         </span>
-
                         <i class="ph ph-caret-down" id="caret-acc-inv"></i>
-
                     </button>
 
                     <div class="cat-accordion-content" id="acc-inv">
-
-                        <div style="margin-bottom: 12px; display: flex; gap: 12px; align-items: center;">
-
-                            <input type="text" id="filtro-inventario" class="form-input" style="max-width: 380px;" placeholder="🔍 Buscar por código, descripción, serie, estado..." oninput="filtrarTablaInventario()">
-
-                            <span style="font-size: 12px; color: var(--text-muted);"><i class="ph ph-info"></i> Filtro en tiempo real</span>
-
+                        <div style="margin-bottom: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                            <input type="text" id="filtro-inventario" class="form-input" style="max-width: 280px; flex: 1;" placeholder="🔍 Buscar código activo, código ant., descripción, serie..." oninput="filtrarTablaInventario()">
+                            <select id="filtro-inv-depto" class="form-input" style="max-width: 190px; font-weight: 600;" onchange="filtrarTablaInventario()">
+                                <option value="TODOS">🏢 Todos los Deptos</option>
+                                <option value="PRODUCCION">🎬 Producción</option>
+                                <option value="SISTEMAS">🖥️ Sistemas</option>
+                                <option value="EDICION">✂️ Edición</option>
+                                <option value="ADMINISTRACION">🏛️ Administración</option>
+                                <option value="VENTAS">💼 Ventas</option>
+                            </select>
+                            <select id="filtro-inv-responsable" class="form-input" style="max-width: 240px; font-weight: 600;" onchange="filtrarTablaInventario()">
+                                <option value="TODOS">👤 Todos los Responsables</option>
+                            </select>
+                            <select id="filtro-inv-estado" class="form-input" style="max-width: 170px; font-weight: 600;" onchange="filtrarTablaInventario()">
+                                <option value="NO_BAJA">✅ Activos / Operación</option>
+                                <option value="TODOS">📋 Todos los Estados</option>
+                                <option value="ACTIVO">🟢 ACTIVO</option>
+                                <option value="DAÑADO">🟠 DAÑADO</option>
+                                <option value="SIN DEFINIR">⚪ SIN DEFINIR</option>
+                                <option value="BAJA">🔴 BAJA</option>
+                            </select>
+                            <span id="inv-conteo-filtrado" style="font-size: 12px; font-weight: 700; color: #0284c7; background: #e0f2fe; padding: 5px 10px; border-radius: 6px;">0 mostrados</span>
                         </div>
 
                         <div class="cat-table-wrap">
-
                             <table class="tabla-vpro">
-
                                 <thead>
-
                                     <tr>
-
-                                        <th>Código</th>
-
+                                        <th>Código Activo</th>
+                                        <th>Departamento</th>
+                                        <th>Cód. Ant.</th>
                                         <th>Descripción</th>
-
                                         <th>Marca</th>
-
                                         <th>Modelo</th>
-
                                         <th>No. Serie</th>
-
                                         <th>Responsable</th>
-
                                         <th>Estado</th>
-
                                         <th>Ubicación</th>
-
                                         <th>Responsiva</th>
-
                                         <th>Fecha Compra</th>
-
                                         <th>Observaciones</th>
-
                                     </tr>
-
                                 </thead>
-
                                 <tbody id="tabla-inventario-body">
-
-                                    <tr><td colspan="11" style="text-align: center; padding: 20px;">Cargando inventario maestro...</td></tr>
-
+                                    <tr><td colspan="13" style="text-align: center; padding: 20px;">Cargando inventario maestro...</td></tr>
                                 </tbody>
-
                             </table>
-
                         </div>
-
                     </div>
 
 
@@ -6416,70 +6401,61 @@
 
                                 <h4 style="margin: 0 0 14px 0; color: #1e293b; font-size: 14px;"><i class="ph ph-tag"></i> Identificación del Equipo</h4>
 
-                                <label class="op-form-label">Código / ID Hardware*</label>
+                                <label class="op-form-label">Código Activo (Consecutivo Depto)</label>
+                                <input type="text" id="inv-codigo-activo" class="form-input" style="margin-bottom: 12px; font-weight: 800; color: #0369a1; background: #e0f2fe;" readonly placeholder="Se genera automático (VP-DEPTO-0001)">
 
+                                <label class="op-form-label">Código / ID Hardware*</label>
                                 <input type="text" id="inv-codigo" class="form-input" style="margin-bottom: 12px;" placeholder="Ej. CAM-01, MIX-04">
 
                                 <label class="op-form-label">Descripción del Hardware*</label>
-
                                 <input type="text" id="inv-descripcion" class="form-input" style="margin-bottom: 12px;" placeholder="Ej. Cámara Sony FX3 Cinema">
 
                                 <label class="op-form-label">Marca</label>
-
                                 <input type="text" id="inv-marca" class="form-input" style="margin-bottom: 12px;" placeholder="Ej. Sony">
 
                                 <label class="op-form-label">Modelo</label>
-
                                 <input type="text" id="inv-modelo" class="form-input" placeholder="Ej. ILME-FX3">
-
                             </div>
 
-
-
                             <!-- Col 2: Trazabilidad -->
-
                             <div style="background: #f8fafc; padding: 18px; border-radius: 8px; border: 1px solid #e2e8f0;">
-
                                 <h4 style="margin: 0 0 14px 0; color: #1e293b; font-size: 14px;"><i class="ph ph-shield-check"></i> Asignación y Control</h4>
 
-                                <label class="op-form-label">Número de Serie</label>
+                                <label class="op-form-label">Departamento*</label>
+                                <select id="inv-departamento" class="form-input" style="font-weight: 700; margin-bottom: 12px;">
+                                    <option value="PRODUCCION">PRODUCCION</option>
+                                    <option value="SISTEMAS">SISTEMAS</option>
+                                    <option value="EDICION">EDICION</option>
+                                    <option value="ADMINISTRACION">ADMINISTRACION</option>
+                                    <option value="VENTAS">VENTAS</option>
+                                </select>
 
+                                <label class="op-form-label">Responsable Asignado (Resguardo)</label>
+                                <select id="inv-responsable" class="form-input" style="font-weight: 600; margin-bottom: 12px;">
+                                    <option value="">-- SIN ASIGNAR --</option>
+                                    <option value="RESGUARDO_AREA">🏢 RESGUARDO DE ÁREA</option>
+                                </select>
+
+                                <label class="op-form-label">Número de Serie</label>
                                 <input type="text" id="inv-serie" class="form-input" style="margin-bottom: 12px;" placeholder="Ej. S30998811">
 
                                 <label class="op-form-label">Folio Responsiva</label>
-
                                 <input type="text" id="inv-responsiva" class="form-input" style="margin-bottom: 12px;" placeholder="Ej. RESP-2026-05">
 
-                                <label class="op-form-label">Responsable Asignado</label>
-
-                                <input type="text" id="inv-responsable" class="form-input" style="margin-bottom: 12px;" placeholder="Ej. Oscar Cuauhtemoc Rivera">
-
                                 <label class="op-form-label">Fecha de Compra</label>
-
                                 <input type="date" id="inv-fecha-compra" class="form-input">
-
                             </div>
 
-
-
                             <!-- Col 3: Estado y Ubicación -->
-
                             <div style="background: #f8fafc; padding: 18px; border-radius: 8px; border: 1px solid #e2e8f0;">
-
                                 <h4 style="margin: 0 0 14px 0; color: #1e293b; font-size: 14px;"><i class="ph ph-map-pin"></i> Ubicación y Diagnóstico</h4>
 
                                 <label class="op-form-label">Estado Operativo*</label>
-
                                 <select id="inv-estado" class="form-input" style="font-weight: 600; margin-bottom: 12px;">
-
-                                    <option value="BUEN ESTADO">BUEN ESTADO</option>
-
-                                    <option value="REVISION">REVISION / REPARACION</option>
-
-                                    <option value="DANADO">DANADO / REPORTADO</option>
-
+                                    <option value="ACTIVO">ACTIVO</option>
+                                    <option value="DAÑADO">DAÑADO / EN REPARACION</option>
+                                    <option value="SIN DEFINIR">SIN DEFINIR</option>
                                     <option value="BAJA">BAJA DEFINITIVA</option>
-
                                 </select>
 
                                 <label class="op-form-label">Ubicación en Bodega</label>

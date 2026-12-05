@@ -723,7 +723,7 @@ async function enviarMensajeAdmin() {
 // ==============================================================================
 // SUBIR ARCHIVO O FOTO EN CHAT ADMINISTRATIVO
 // ==============================================================================
-async function subirArchivoAdmin(file) {
+async function subirArchivoAdmin(file, comentario = "") {
     if (!file || !adminChatState.chatActual) return;
 
     const btnAdj = document.getElementById("btn-chat-adjunto");
@@ -752,7 +752,7 @@ async function subirArchivoAdmin(file) {
             autor_id: idEmpLector,
             autor_nombre: u.nombre_completo || u.nombre || "Usuario",
             autor_rol: adminChatState.esAdmin ? "ADMIN" : (u.rol || "EMPLEADO"),
-            mensaje: esImg ? "" : (esVid ? "🎥 Video adjunto" : file.name),
+            mensaje: (comentario && comentario.trim()) ? comentario.trim() : (esImg ? "" : (esVid ? "🎥 Video adjunto" : file.name)),
             tipo_mensaje: esImg ? "IMAGEN" : (esVid ? "VIDEO" : "ARCHIVO"),
             archivo_url: dataUp.archivo_url,
             metadata_extra: { filename: file.name, size: file.size }

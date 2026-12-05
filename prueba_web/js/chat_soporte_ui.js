@@ -684,7 +684,7 @@ async function enviarMensajeSoporte() {
 // ==============================================================================
 // SUBIR FOTO O ARCHIVO A LA SALA 1 A 1
 // ==============================================================================
-async function subirArchivoSoporte(archivo) {
+async function subirArchivoSoporte(archivo, comentario = "") {
     if (!archivo) return;
     const u = chatState.usuario || {};
     const miId = String(u.id_empleado || "000").trim();
@@ -710,7 +710,7 @@ async function subirArchivoSoporte(archivo) {
             autor_id: miId,
             autor_nombre: u.nombre_completo || u.nombre || "Colaborador VPRO",
             autor_rol: esTI ? "SISTEMAS" : (u.rol || u.puesto || "COLABORADOR"),
-            mensaje: esImagen ? "📸 Captura adjunta" : (esVideo ? "🎥 Video adjunto" : `📎 ${archivo.name}`),
+            mensaje: (comentario && comentario.trim()) ? comentario.trim() : (esImagen ? "📸 Captura adjunta" : (esVideo ? "🎥 Video adjunto" : `📎 ${archivo.name}`)),
             tipo_mensaje: esImagen ? "FOTO" : (esVideo ? "VIDEO" : "ARCHIVO"),
             archivo_url: dataUpload.archivo_url,
             es_fijado: false

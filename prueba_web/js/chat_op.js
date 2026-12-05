@@ -990,18 +990,25 @@ async function enviarMensajeChat() {
 // ==============================================================================
 // SUBIR FOTO O ARCHIVO DIRECTO
 // ==============================================================================
-async function seleccionarYSubirAdjunto() {
+function hayChatActivoEnAristaActual() {
     if (chatState.arista === 'directo') {
-        if (typeof directoChatState === 'undefined' || !directoChatState.chatActual) {
+        return typeof directoChatState !== 'undefined' && !!directoChatState.chatActual;
+    }
+    if (chatState.arista === 'soporte') {
+        return typeof soporteChatState !== 'undefined' && !!soporteChatState.chatActual;
+    }
+    if (chatState.arista === 'admin') {
+        return typeof adminChatState !== 'undefined' && !!adminChatState.chatActual;
+    }
+    return !!chatState.opActual;
+}
+
+async function seleccionarYSubirAdjunto() {
+    if (!hayChatActivoEnAristaActual()) {
+        if (chatState.arista === 'directo') {
             alert("Selecciona a un compañero primero para enviar una foto o video.");
-            return;
         }
-    } else if (chatState.arista === 'soporte') {
-        if (typeof soporteChatState === 'undefined' || !soporteChatState.chatActual) return;
-    } else if (chatState.arista === 'admin') {
-        if (typeof adminChatState === 'undefined' || !adminChatState.chatActual) return;
-    } else {
-        if (!chatState.opActual) return;
+        return;
     }
     const fileInput = document.getElementById("chat-file-input");
     if (fileInput) fileInput.click();
@@ -1010,27 +1017,34 @@ async function seleccionarYSubirAdjunto() {
 async function procesarAdjuntoSeleccionado(inputEl) {
     if (!inputEl || !inputEl.files || !inputEl.files[0]) return;
     const archivo = inputEl.files[0];
+    try {
+        await enviarArchivoEnChatActual(archivo, "");
+    } finally {
+        inputEl.value = "";
+    }
+}
+
+async function enviarArchivoEnChatActual(archivo, comentario = "") {
+    if (!archivo) return;
 
     if (chatState.arista === 'directo') {
         if (typeof subirArchivoDirecto === 'function') {
-            await subirArchivoDirecto(archivo);
+            await subirArchivoDirecto(archivo, comentario);
         }
-        inputEl.value = '';
         return;
     }
 
     if (chatState.arista === 'soporte') {
         if (typeof subirArchivoSoporte === 'function') {
-            await subirArchivoSoporte(archivo);
+            await subirArchivoSoporte(archivo, comentario);
         }
-        inputEl.value = "";
         return;
     }
+
     if (chatState.arista === 'admin') {
         if (typeof subirArchivoAdmin === 'function') {
-            await subirArchivoAdmin(archivo);
+            await subirArchivoAdmin(archivo, comentario);
         }
-        inputEl.value = "";
         return;
     }
 
@@ -1042,7 +1056,7 @@ async function procesarAdjuntoSeleccionado(inputEl) {
     formData.append("autor_nombre", u.nombre_completo || u.nombre || "Producción VPRO");
     formData.append("id_empleado", String(u.id_empleado || ''));
     formData.append("autor_rol", u.rol || "STAFF");
-    formData.append("comentario", "");
+    formData.append("comentario", comentario || "");
 
     // Mostrar feedback visual de subida
     const btnAdj = document.getElementById("btn-chat-adjunto");
@@ -1341,6 +1355,107 @@ document.addEventListener("click", (e) => {
     if (picker && picker.style.display === "block") {
         if (!picker.contains(e.target) && (!btn || !btn.contains(e.target))) {
             picker.style.display = "none";
+        }
+    }
+});
+
+// ==============================================================================
+// PEGAR CAPTURA DE PANTALLA / IMAGEN CON CTRL+V
+// ==============================================================================
+document.addEventListener("paste", async (e) => {
+    const clipboardData = e.clipboardData || window.clipboardData;
+    if (!clipboardData) return;
+
+    // Buscar imagen en items o files del portapapeles
+    let blobImagen = null;
+    if (clipboardData.items && clipboardData.items.length > 0) {
+        for (let i = 0; i < clipboardData.items.length; i++) {
+            const item = clipboardData.items[i];
+            if (item.type && item.type.startsWith("image/")) {
+                blobImagen = item.getAsFile();
+                break;
+            }
+        }
+    }
+    if (!blobImagen && clipboardData.files && clipboardData.files.length > 0) {
+        for (let i = 0; i < clipboardData.files.length; i++) {
+            if (clipboardData.files[i].type && clipboardData.files[i].type.startsWith("image/")) {
+                blobImagen = clipboardData.files[i];
+                break;
+            }
+        }
+    }
+
+    if (!blobImagen) return; // Pegado normal de texto
+
+    e.preventDefault();
+
+    if (!hayChatActivoEnAristaActual()) {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                icon: 'info',
+                title: 'Selecciona un chat primero',
+                text: 'Abre una conversación antes de pegar una captura de pantalla.',
+                confirmButtonColor: '#00a884'
+            });
+        } else {
+            alert("Abre una conversación antes de pegar una captura de pantalla.");
+        }
+        return;
+    }
+
+    const mime = blobImagen.type || "image/png";
+    const ext = mime.split("/")[1]?.replace("jpeg", "jpg").split(";")[0] || "png";
+    const nombreArchivo = `captura_${Date.now()}.${ext}`;
+    const archivo = new File([blobImagen], nombreArchivo, { type: mime });
+
+    const inputMsg = document.getElementById("chat-input-mensaje");
+    const comentarioInicial = inputMsg ? inputMsg.value.trim() : "";
+
+    if (typeof Swal !== 'undefined') {
+        const previewUrl = URL.createObjectURL(archivo);
+        try {
+            const result = await Swal.fire({
+                title: '📸 Enviar captura pegada',
+                html: `
+                    <div style="text-align: center;">
+                        <img src="${previewUrl}" alt="Vista previa" style="max-width: 100%; max-height: 280px; border-radius: 10px; border: 1px solid #334155; margin-bottom: 12px; object-fit: contain; background: #0b141a;">
+                        <input id="swal-caption-captura" type="text" value="${comentarioInicial.replace(/"/g, '&quot;')}" placeholder="Agrega un comentario opcional..." style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; box-sizing: border-box;">
+                    </div>
+                `,
+                showCancelButton: true,
+                confirmButtonText: 'Enviar 📸',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#00a884',
+                focusConfirm: true,
+                didOpen: () => {
+                    const capInp = document.getElementById("swal-caption-captura");
+                    if (capInp) {
+                        capInp.addEventListener("keydown", (ev) => {
+                            if (ev.key === "Enter") {
+                                ev.preventDefault();
+                                Swal.clickConfirm();
+                            }
+                        });
+                    }
+                },
+                preConfirm: () => {
+                    const capInp = document.getElementById("swal-caption-captura");
+                    return capInp ? capInp.value.trim() : "";
+                }
+            });
+
+            if (result.isConfirmed) {
+                if (inputMsg && comentarioInicial) inputMsg.value = "";
+                await enviarArchivoEnChatActual(archivo, result.value || "");
+            }
+        } finally {
+            URL.revokeObjectURL(previewUrl);
+        }
+    } else {
+        if (confirm("¿Enviar la imagen pegada del portapapeles?")) {
+            if (inputMsg && comentarioInicial) inputMsg.value = "";
+            await enviarArchivoEnChatActual(archivo, comentarioInicial);
         }
     }
 });

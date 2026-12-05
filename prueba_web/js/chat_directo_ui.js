@@ -530,7 +530,7 @@ async function enviarMensajeDirecto() {
 // ==============================================================================
 // SUBIR ARCHIVO O FOTO A CHAT DIRECTO
 // ==============================================================================
-async function subirArchivoDirecto(archivo) {
+async function subirArchivoDirecto(archivo, comentario = "") {
     if (!archivo || !directoChatState.chatActual) return;
     const u = chatState.usuario || {};
     const miId = String(u.id_empleado || "000").trim();
@@ -556,7 +556,9 @@ async function subirArchivoDirecto(archivo) {
         const esImagen = mime.startsWith("image/") || /\.(jpg|jpeg|png|webp|gif)$/i.test(archivo.name);
         const esVideo = mime.startsWith("video/") || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(archivo.name);
         const tipoMsg = esImagen ? "FOTO" : (esVideo ? "VIDEO" : "ARCHIVO");
-        const textoMsg = esImagen ? "📸 Foto adjunta" : (esVideo ? "🎥 Video adjunto" : `📎 ${archivo.name}`);
+        const textoMsg = (comentario && comentario.trim())
+            ? comentario.trim()
+            : (esImagen ? "📸 Foto adjunta" : (esVideo ? "🎥 Video adjunto" : `📎 ${archivo.name}`));
 
         const payload = {
             remitente_id: miId,

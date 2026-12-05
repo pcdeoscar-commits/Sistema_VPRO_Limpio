@@ -637,6 +637,11 @@ function renderizarMensajesAdmin(mantenerScroll = false) {
                 <div style="margin-bottom:6px; border-radius:8px; overflow:hidden; cursor:pointer;" onclick="window.open('${m.archivo_url}', '_blank')">
                     <img src="${m.archivo_url}" style="max-width:100%; max-height:260px; object-fit:cover; display:block;">
                 </div>`;
+        } else if (m.tipo_mensaje === 'VIDEO' && m.archivo_url) {
+            adjuntoHtml = `
+                <div style="margin-bottom:6px; border-radius:8px; overflow:hidden; background:#000; max-width:320px;">
+                    <video src="${m.archivo_url}" controls playsinline preload="metadata" style="width:100%; max-height:260px; display:block;"></video>
+                </div>`;
         } else if (m.tipo_mensaje === 'ARCHIVO' && m.archivo_url) {
             adjuntoHtml = `
                 <a href="${m.archivo_url}" target="_blank" style="display:flex; align-items:center; gap:8px; background:rgba(0,0,0,0.2); padding:8px 12px; border-radius:6px; color:#38bdf8; text-decoration:none; margin-bottom:6px; font-size:12px; font-weight:600;">
@@ -737,7 +742,9 @@ async function subirArchivoAdmin(file) {
         if (!resUp.ok) throw new Error("Error al subir archivo");
         const dataUp = await resUp.json();
 
-        const esImg = file.type.startsWith("image/");
+        const mime = (file.type || "").toLowerCase();
+        const esImg = mime.startsWith("image/") || /\.(jpg|jpeg|png|webp|gif)$/i.test(file.name);
+        const esVid = mime.startsWith("video/") || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(file.name);
         const u = chatState.usuario || {};
         const idEmpLector = String(u.id_empleado || "000").trim();
 
@@ -745,8 +752,8 @@ async function subirArchivoAdmin(file) {
             autor_id: idEmpLector,
             autor_nombre: u.nombre_completo || u.nombre || "Usuario",
             autor_rol: adminChatState.esAdmin ? "ADMIN" : (u.rol || "EMPLEADO"),
-            mensaje: esImg ? "" : file.name,
-            tipo_mensaje: esImg ? "IMAGEN" : "ARCHIVO",
+            mensaje: esImg ? "" : (esVid ? "🎥 Video adjunto" : file.name),
+            tipo_mensaje: esImg ? "IMAGEN" : (esVid ? "VIDEO" : "ARCHIVO"),
             archivo_url: dataUp.archivo_url,
             metadata_extra: { filename: file.name, size: file.size }
         };

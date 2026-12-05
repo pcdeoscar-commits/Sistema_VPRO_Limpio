@@ -939,10 +939,55 @@
         </div>
 
         <!-- BARRA INFERIOR DE ESCRITURA -->
-        <div class="chat-input-bar">
-            <input type="file" id="chat-file-input" accept="image/*,.pdf,.doc,.docx" style="display: none;" onchange="procesarAdjuntoSeleccionado(this)">
+        <div class="chat-input-bar" style="position: relative;">
+            <div id="chat-emoji-picker" style="display: none; position: absolute; bottom: 64px; left: 12px; width: min(320px, calc(100vw - 24px)); background: #202c33; border: 1px solid #374045; border-radius: 12px; padding: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); z-index: 2000;">
+                <div style="font-size: 11px; font-weight: 700; color: #8696a0; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;">
+                    <span>Emojis rápidos</span>
+                    <button type="button" onclick="cerrarPanelEmojisChat()" style="background: none; border: none; color: #8696a0; cursor: pointer; font-size: 14px; line-height: 1;">✕</button>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; max-height: 190px; overflow-y: auto; font-size: 20px;">
+                    <button type="button" onclick="insertarEmojiChat('😀')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">😀</button>
+                    <button type="button" onclick="insertarEmojiChat('😂')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">😂</button>
+                    <button type="button" onclick="insertarEmojiChat('🤣')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">🤣</button>
+                    <button type="button" onclick="insertarEmojiChat('😊')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">😊</button>
+                    <button type="button" onclick="insertarEmojiChat('😉')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">😉</button>
+                    <button type="button" onclick="insertarEmojiChat('😍')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">😍</button>
+                    <button type="button" onclick="insertarEmojiChat('😎')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">😎</button>
+                    <button type="button" onclick="insertarEmojiChat('🤔')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">🤔</button>
+                    <button type="button" onclick="insertarEmojiChat('😅')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">😅</button>
+                    <button type="button" onclick="insertarEmojiChat('🙌')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">🙌</button>
+                    <button type="button" onclick="insertarEmojiChat('👍')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">👍</button>
+                    <button type="button" onclick="insertarEmojiChat('👎')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">👎</button>
+                    <button type="button" onclick="insertarEmojiChat('👏')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">👏</button>
+                    <button type="button" onclick="insertarEmojiChat('🙏')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">🙏</button>
+                    <button type="button" onclick="insertarEmojiChat('👌')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">👌</button>
+                    <button type="button" onclick="insertarEmojiChat('💪')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">💪</button>
+                    <button type="button" onclick="insertarEmojiChat('❤️')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">❤️</button>
+                    <button type="button" onclick="insertarEmojiChat('🔥')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">🔥</button>
+                    <button type="button" onclick="insertarEmojiChat('🎉')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">🎉</button>
+                    <button type="button" onclick="insertarEmojiChat('✅')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">✅</button>
+                    <button type="button" onclick="insertarEmojiChat('⚠️')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">⚠️</button>
+                    <button type="button" onclick="insertarEmojiChat('❌')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">❌</button>
+                    <button type="button" onclick="insertarEmojiChat('🆗')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">🆗</button>
+                    <button type="button" onclick="insertarEmojiChat('⏰')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">⏰</button>
+                    <button type="button" onclick="insertarEmojiChat('🎥')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">🎥</button>
+                    <button type="button" onclick="insertarEmojiChat('📸')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">📸</button>
+                    <button type="button" onclick="insertarEmojiChat('🎙️')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">🎙️</button>
+                    <button type="button" onclick="insertarEmojiChat('🔊')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">🔊</button>
+                    <button type="button" onclick="insertarEmojiChat('💡')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">💡</button>
+                    <button type="button" onclick="insertarEmojiChat('🚐')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">🚐</button>
+                    <button type="button" onclick="insertarEmojiChat('📍')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">📍</button>
+                    <button type="button" onclick="insertarEmojiChat('🚀')" style="background:none;border:none;cursor:pointer;padding:4px;border-radius:6px;">🚀</button>
+                </div>
+            </div>
+
+            <input type="file" id="chat-file-input" accept="image/*,video/*,.pdf,.doc,.docx" style="display: none;" onchange="procesarAdjuntoSeleccionado(this)">
+
+            <button class="chat-btn-icon" id="btn-chat-emoji" type="button" onclick="togglePanelEmojisChat(event)" title="Insertar emoji">
+                <i class="ph ph-smiley"></i>
+            </button>
             
-            <button class="chat-btn-icon" id="btn-chat-adjunto" onclick="seleccionarYSubirAdjunto()" title="Adjuntar foto o archivo">
+            <button class="chat-btn-icon" id="btn-chat-adjunto" type="button" onclick="seleccionarYSubirAdjunto()" title="Adjuntar foto, video o archivo">
                 <i class="ph ph-camera"></i>
             </button>
 
@@ -959,10 +1004,10 @@
 </div>
 
 <!-- Scripts -->
-<script src="js/chat_op.js?v=20261203_v1"></script>
-<script src="js/chat_admin_ui.js?v=20261203_v1"></script>
-<script src="js/chat_soporte_ui.js?v=20261203_v1"></script>
-<script src="js/chat_directo_ui.js?v=20261204_v1"></script>
+<script src="js/chat_op.js?v=20261205_v1"></script>
+<script src="js/chat_admin_ui.js?v=20261205_v1"></script>
+<script src="js/chat_soporte_ui.js?v=20261205_v1"></script>
+<script src="js/chat_directo_ui.js?v=20261205_v1"></script>
 <script src="js/inactividad.js?v=20261112_15min"></script>
 <script src="js/notificaciones_flotantes.js?v=20261203_v1"></script>
 <script>

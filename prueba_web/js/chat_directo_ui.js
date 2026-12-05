@@ -382,6 +382,13 @@ function renderizarMensajesDirecto() {
                 </div>
                 ${m.mensaje ? `<div style="font-size: 13.5px; line-height: 1.4;">${escaparHTML(m.mensaje)}</div>` : ''}
             `;
+        } else if (m.tipo_mensaje === "VIDEO" && m.archivo_url) {
+            contenidoHtml = `
+                <div style="margin-bottom: 6px; border-radius: 8px; overflow: hidden; max-width: 320px; background: #000;">
+                    <video src="${m.archivo_url}" controls playsinline preload="metadata" style="width: 100%; max-height: 280px; display: block;"></video>
+                </div>
+                ${m.mensaje ? `<div style="font-size: 13.5px; line-height: 1.4;">${escaparHTML(m.mensaje)}</div>` : ''}
+            `;
         } else if (m.tipo_mensaje === "ARCHIVO" && m.archivo_url) {
             contenidoHtml = `
                 <a href="${m.archivo_url}" target="_blank" style="display: flex; align-items: center; gap: 8px; background: rgba(0,0,0,0.2); padding: 8px 12px; border-radius: 6px; color: #a78bfa; text-decoration: none; margin-bottom: 4px;">
@@ -529,6 +536,9 @@ async function subirArchivoDirecto(archivo) {
     const miId = String(u.id_empleado || "000").trim();
     const cid = String(directoChatState.chatActual.companero_id).trim();
 
+    const btnAdj = document.getElementById("btn-chat-adjunto");
+    if (btnAdj) btnAdj.innerHTML = '<i class="ph ph-spinner ph-spin"></i>';
+
     const formData = new FormData();
     formData.append("archivo", archivo);
     formData.append("remitente_id", miId);
@@ -542,12 +552,17 @@ async function subirArchivoDirecto(archivo) {
         if (!resUpload.ok) throw new Error("Error al subir archivo");
         const dataUpload = await resUpload.json();
 
-        const esImagen = archivo.type.startsWith("image/");
+        const mime = (archivo.type || "").toLowerCase();
+        const esImagen = mime.startsWith("image/") || /\.(jpg|jpeg|png|webp|gif)$/i.test(archivo.name);
+        const esVideo = mime.startsWith("video/") || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(archivo.name);
+        const tipoMsg = esImagen ? "FOTO" : (esVideo ? "VIDEO" : "ARCHIVO");
+        const textoMsg = esImagen ? "📸 Foto adjunta" : (esVideo ? "🎥 Video adjunto" : `📎 ${archivo.name}`);
+
         const payload = {
             remitente_id: miId,
             remitente_nombre: u.nombre_completo || u.nombre || "Colaborador VPRO",
-            mensaje: esImagen ? "📸 Foto adjunta" : `📎 ${archivo.name}`,
-            tipo_mensaje: esImagen ? "FOTO" : "ARCHIVO",
+            mensaje: textoMsg,
+            tipo_mensaje: tipoMsg,
             archivo_url: dataUpload.archivo_url
         };
 
@@ -567,6 +582,8 @@ async function subirArchivoDirecto(archivo) {
     } catch (e) {
         console.error("Error al subir adjunto directo:", e);
         alert("Error al subir el archivo.");
+    } finally {
+        if (btnAdj) btnAdj.innerHTML = '<i class="ph ph-camera"></i>';
     }
 }
 

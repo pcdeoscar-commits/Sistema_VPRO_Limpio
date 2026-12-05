@@ -534,6 +534,13 @@ function renderizarMensajesSoporte() {
                 </div>
                 ${m.mensaje ? `<div style="font-size: 13.5px; line-height: 1.4;">${escaparHTML(m.mensaje)}</div>` : ''}
             `;
+        } else if (m.tipo_mensaje === "VIDEO" && m.archivo_url) {
+            contenidoHtml = `
+                <div style="margin-bottom: 6px; border-radius: 8px; overflow: hidden; max-width: 320px; background: #000;">
+                    <video src="${m.archivo_url}" controls playsinline preload="metadata" style="width: 100%; max-height: 280px; display: block;"></video>
+                </div>
+                ${m.mensaje ? `<div style="font-size: 13.5px; line-height: 1.4;">${escaparHTML(m.mensaje)}</div>` : ''}
+            `;
         } else if (m.tipo_mensaje === "ARCHIVO" && m.archivo_url) {
             contenidoHtml = `
                 <a href="${m.archivo_url}" target="_blank" style="display: flex; align-items: center; gap: 8px; background: rgba(0,0,0,0.2); padding: 8px 12px; border-radius: 6px; color: #38bdf8; text-decoration: none; margin-bottom: 4px;">
@@ -696,13 +703,15 @@ async function subirArchivoSoporte(archivo) {
         if (!resUpload.ok) throw new Error("Error al subir archivo");
         const dataUpload = await resUpload.json();
 
-        const esImagen = archivo.type.startsWith("image/");
+        const mime = (archivo.type || "").toLowerCase();
+        const esImagen = mime.startsWith("image/") || /\.(jpg|jpeg|png|webp|gif)$/i.test(archivo.name);
+        const esVideo = mime.startsWith("video/") || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(archivo.name);
         const payload = {
             autor_id: miId,
             autor_nombre: u.nombre_completo || u.nombre || "Colaborador VPRO",
             autor_rol: esTI ? "SISTEMAS" : (u.rol || u.puesto || "COLABORADOR"),
-            mensaje: esImagen ? "📸 Captura adjunta" : `📎 ${archivo.name}`,
-            tipo_mensaje: esImagen ? "FOTO" : "ARCHIVO",
+            mensaje: esImagen ? "📸 Captura adjunta" : (esVideo ? "🎥 Video adjunto" : `📎 ${archivo.name}`),
+            tipo_mensaje: esImagen ? "FOTO" : (esVideo ? "VIDEO" : "ARCHIVO"),
             archivo_url: dataUpload.archivo_url,
             es_fijado: false
         };

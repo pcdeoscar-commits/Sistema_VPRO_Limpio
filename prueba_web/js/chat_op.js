@@ -802,6 +802,13 @@ function renderizarMensajes(mantenerScroll = false) {
                 </div>
                 ${m.mensaje ? `<p class="chat-bubble-texto">${autolinkTexto(m.mensaje)}</p>` : ''}
             `;
+        } else if (m.tipo_mensaje === 'VIDEO' && m.archivo_url) {
+            contenidoHtml = `
+                <div style="margin-bottom: 6px; border-radius: 8px; overflow: hidden; max-width: 320px; background: #000;">
+                    <video src="${m.archivo_url}" controls playsinline preload="metadata" style="width: 100%; max-height: 280px; display: block;"></video>
+                </div>
+                ${m.mensaje ? `<p class="chat-bubble-texto">${autolinkTexto(m.mensaje)}</p>` : ''}
+            `;
         } else if (m.tipo_mensaje === 'ARCHIVO' && m.archivo_url) {
             contenidoHtml = `
                 <a href="${m.archivo_url}" target="_blank" class="chat-bubble-archivo">
@@ -984,7 +991,18 @@ async function enviarMensajeChat() {
 // SUBIR FOTO O ARCHIVO DIRECTO
 // ==============================================================================
 async function seleccionarYSubirAdjunto() {
-    if (!chatState.opActual) return;
+    if (chatState.arista === 'directo') {
+        if (typeof directoChatState === 'undefined' || !directoChatState.chatActual) {
+            alert("Selecciona a un compañero primero para enviar una foto o video.");
+            return;
+        }
+    } else if (chatState.arista === 'soporte') {
+        if (typeof soporteChatState === 'undefined' || !soporteChatState.chatActual) return;
+    } else if (chatState.arista === 'admin') {
+        if (typeof adminChatState === 'undefined' || !adminChatState.chatActual) return;
+    } else {
+        if (!chatState.opActual) return;
+    }
     const fileInput = document.getElementById("chat-file-input");
     if (fileInput) fileInput.click();
 }
@@ -1284,3 +1302,45 @@ function cerrarSesionChat() {
 function mostrarSelectorUsuarioChat() {
     mostrarPerfilUsuarioChat();
 }
+
+// ==============================================================================
+// SELECTOR DE EMOJIS EN LA BARRA DE CHAT
+// ==============================================================================
+function togglePanelEmojisChat(event) {
+    if (event) event.stopPropagation();
+    const picker = document.getElementById("chat-emoji-picker");
+    if (!picker) return;
+    const abierto = picker.style.display === "block";
+    picker.style.display = abierto ? "none" : "block";
+}
+
+function cerrarPanelEmojisChat() {
+    const picker = document.getElementById("chat-emoji-picker");
+    if (picker) picker.style.display = "none";
+}
+
+function insertarEmojiChat(emoji) {
+    const input = document.getElementById("chat-input-mensaje");
+    if (!input) return;
+
+    const inicio = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
+    const fin = typeof input.selectionEnd === 'number' ? input.selectionEnd : input.value.length;
+    const texto = input.value;
+
+    input.value = texto.slice(0, inicio) + emoji + texto.slice(fin);
+    const nuevaPos = inicio + emoji.length;
+    input.focus();
+    if (typeof input.setSelectionRange === 'function') {
+        input.setSelectionRange(nuevaPos, nuevaPos);
+    }
+}
+
+document.addEventListener("click", (e) => {
+    const picker = document.getElementById("chat-emoji-picker");
+    const btn = document.getElementById("btn-chat-emoji");
+    if (picker && picker.style.display === "block") {
+        if (!picker.contains(e.target) && (!btn || !btn.contains(e.target))) {
+            picker.style.display = "none";
+        }
+    }
+});

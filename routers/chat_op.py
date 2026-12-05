@@ -500,9 +500,17 @@ async def subir_adjunto_chat_op(
             shutil.copyfileobj(archivo.file, buffer)
 
         # Determinar tipo
-        tipo_msg = "IMAGEN" if ext in [".jpg", ".jpeg", ".png", ".webp", ".gif"] else "ARCHIVO"
+        if ext in [".jpg", ".jpeg", ".png", ".webp", ".gif"]:
+            tipo_msg = "IMAGEN"
+            default_txt = "📷 Foto enviada"
+        elif ext in [".mp4", ".mov", ".webm", ".m4v", ".avi", ".mkv"]:
+            tipo_msg = "VIDEO"
+            default_txt = "🎥 Video enviado"
+        else:
+            tipo_msg = "ARCHIVO"
+            default_txt = f"📎 Archivo: {archivo.filename}"
         url_archivo = f"/Fotos_de_eventos/chat_op/{nombre_guardado}"
-        mensaje_texto = comentario.strip() if comentario.strip() else ("📷 Foto enviada" if tipo_msg == "IMAGEN" else f"📎 Archivo: {archivo.filename}")
+        mensaje_texto = comentario.strip() if comentario.strip() else default_txt
 
         query_insert = text("""
             INSERT INTO public.chat_op_mensajes (

@@ -341,6 +341,24 @@ def obtener_mensajes_directos(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.post("/marcar-leido/{companero_id}")
+def marcar_mensajes_directos_leidos(companero_id: str, usuario_id: str):
+    """Marca como leídos los mensajes pendientes de una conversación 1 a 1."""
+    uid_str = str(usuario_id).strip()
+    cid_str = str(companero_id).strip()
+    sala = generar_sala_id(uid_str, cid_str)
+    try:
+        with engine_personal.begin() as conn:
+            conn.execute(text("""
+                UPDATE public.chat_directo_mensajes
+                SET leido = TRUE
+                WHERE sala_id = :sala AND destinatario_id = :uid AND leido = FALSE
+            """), {"sala": sala, "uid": uid_str})
+        return {"ok": True}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.post("/mensajes/{companero_id}")
 async def enviar_mensaje_directo(
     companero_id: str,

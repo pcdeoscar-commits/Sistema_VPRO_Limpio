@@ -75,8 +75,8 @@ async function cargarCanalDirecto() {
                 seleccionarDirectoChat(existeDirecto);
             } else {
                 const enDirectorio = directoChatState.directorio.find(d => String(d.id_empleado) === String(targetDirectoId));
-                if (enDirectorio && typeof iniciarConversacionCon === 'function') {
-                    iniciarConversacionCon(enDirectorio);
+                if (enDirectorio) {
+                    seleccionarDirectoChatPorId(targetDirectoId);
                 } else if (directoChatState.conversaciones.length > 0) {
                     seleccionarDirectoChat(directoChatState.conversaciones[0]);
                 } else {
@@ -241,8 +241,10 @@ async function seleccionarDirectoChat(conv) {
 
         directoChatState.mensajes = await resp.json();
 
-        // Limpiar contador no leídos de esta conversación localmente
+        // Limpiar contador no leídos de esta conversación en memoria (tanto en conv como en el listado)
         conv.no_leidos = 0;
+        const convEnLista = directoChatState.conversaciones.find(c => String(c.companero_id) === cid);
+        if (convEnLista) convEnLista.no_leidos = 0;
         actualizarBadgeDirecto();
         renderizarSidebarDirecto();
 
@@ -736,8 +738,25 @@ function conectarWebSocketDirecto(usuarioId) {
                                 reproducirTimbreVPRO();
                             }
 
+                            // Limpiar no_leidos si la conversación está abierta en pantalla
+                            const convAct = directoChatState.conversaciones.find(c => String(c.companero_id) === chatActivoCid);
+                            if (convAct) {
+                                convAct.no_leidos = 0;
+                                convAct.ultimo_mensaje = nuevo.mensaje;
+                                convAct.ultima_hora = nuevo.fecha_hora_str;
+                            }
+                            if (directoChatState.chatActual) {
+                                directoChatState.chatActual.no_leidos = 0;
+                            }
+                            actualizarBadgeDirecto();
+                            renderizarSidebarDirecto();
+
                             if (chatState.arista === 'directo') {
                                 renderizarMensajesDirecto();
+                                // Marcar como leído en BD en segundo plano
+                                if (remId !== miId) {
+                                    fetch(`${CHAT_API_URL}/api/chat-directo/marcar-leido/${encodeURIComponent(chatActivoCid)}?usuario_id=${encodeURIComponent(miId)}`, { method: 'POST' }).catch(() => {});
+                                }
                             }
                         }
                     } else {

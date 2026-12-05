@@ -181,26 +181,26 @@ def listar_ops_para_chat(
             SELECT 
                 e.id_evento,
                 e.folio,
-                encode(e.nombre_evento::bytea, 'hex') AS nombre_evento_hex,
-                encode(e.subtitulo_evento::bytea, 'hex') AS subtitulo_evento_hex,
-                encode(e.locacion::bytea, 'hex') AS locacion_hex,
+                encode(convert_to(COALESCE(e.nombre_evento, ''), 'UTF8'), 'hex') AS nombre_evento_hex,
+                encode(convert_to(COALESCE(e.subtitulo_evento, ''), 'UTF8'), 'hex') AS subtitulo_evento_hex,
+                encode(convert_to(COALESCE(e.locacion, ''), 'UTF8'), 'hex') AS locacion_hex,
                 e.fec_del_evento,
                 e.fec_fin_evento,
                 e.inicio_del_evento,
                 e.hra_de_llamado,
-                encode(e.resp_de_produccion::bytea, 'hex') AS resp_prod_hex,
-                encode(e.responsable_gastos::bytea, 'hex') AS resp_gastos_hex,
-                encode(e.chofer::bytea, 'hex') AS chofer_hex,
+                encode(convert_to(COALESCE(e.resp_de_produccion, ''), 'UTF8'), 'hex') AS resp_prod_hex,
+                encode(convert_to(COALESCE(e.responsable_gastos, ''), 'UTF8'), 'hex') AS resp_gastos_hex,
+                encode(convert_to(COALESCE(e.chofer, ''), 'UTF8'), 'hex') AS chofer_hex,
                 COALESCE(e.choferes_por_vehiculo, '{}'::jsonb) AS choferes_por_vehiculo,
                 e.personal_convocado_op,
                 e.estatus,
                 COALESCE(e.chat_cerrado, FALSE) AS chat_cerrado,
-                encode(COALESCE(e.chat_cerrado_por, '')::bytea, 'hex') AS chat_cerrado_por_hex,
+                encode(convert_to(COALESCE(e.chat_cerrado_por, ''), 'UTF8'), 'hex') AS chat_cerrado_por_hex,
                 to_char(e.chat_fecha_cierre, 'YYYY-MM-DD HH24:MI:SS') AS chat_fecha_cierre_str,
                 (SELECT COUNT(*) FROM public.chat_op_mensajes m WHERE m.id_evento = e.id_evento) AS total_mensajes,
                 (SELECT MAX(m.id) FROM public.chat_op_mensajes m WHERE m.id_evento = e.id_evento) AS ultimo_id_mensaje,
                 (SELECT COUNT(*) FROM public.chat_op_mensajes m WHERE m.id_evento = e.id_evento AND m.es_fijado = TRUE) AS fijados_count,
-                (SELECT encode(m.mensaje::bytea, 'hex') FROM public.chat_op_mensajes m WHERE m.id_evento = e.id_evento ORDER BY m.id DESC LIMIT 1) AS ultimo_mensaje_hex,
+                (SELECT encode(convert_to(COALESCE(m.mensaje, ''), 'UTF8'), 'hex') FROM public.chat_op_mensajes m WHERE m.id_evento = e.id_evento ORDER BY m.id DESC LIMIT 1) AS ultimo_mensaje_hex,
                 (SELECT m.autor_nombre FROM public.chat_op_mensajes m WHERE m.id_evento = e.id_evento ORDER BY m.id DESC LIMIT 1) AS ultimo_autor,
                 (SELECT to_char(m.fecha_hora, 'YYYY-MM-DD HH24:MI:SS') FROM public.chat_op_mensajes m WHERE m.id_evento = e.id_evento ORDER BY m.id DESC LIMIT 1) AS ultima_hora
             FROM public.eventos e
@@ -287,16 +287,16 @@ def obtener_mensajes_op(id_evento: int):
         query_op = text("""
             SELECT 
                 id_evento, folio,
-                encode(nombre_evento::bytea, 'hex') AS nombre_evento_hex,
-                encode(subtitulo_evento::bytea, 'hex') AS subtitulo_evento_hex,
-                encode(locacion::bytea, 'hex') AS locacion_hex,
+                encode(convert_to(COALESCE(nombre_evento, ''), 'UTF8'), 'hex') AS nombre_evento_hex,
+                encode(convert_to(COALESCE(subtitulo_evento, ''), 'UTF8'), 'hex') AS subtitulo_evento_hex,
+                encode(convert_to(COALESCE(locacion, ''), 'UTF8'), 'hex') AS locacion_hex,
                 fec_del_evento, inicio_del_evento, hra_de_llamado,
-                encode(resp_de_produccion::bytea, 'hex') AS resp_prod_hex,
-                encode(responsable_gastos::bytea, 'hex') AS resp_gastos_hex,
-                encode(chofer::bytea, 'hex') AS chofer_hex,
+                encode(convert_to(COALESCE(resp_de_produccion, ''), 'UTF8'), 'hex') AS resp_prod_hex,
+                encode(convert_to(COALESCE(responsable_gastos, ''), 'UTF8'), 'hex') AS resp_gastos_hex,
+                encode(convert_to(COALESCE(chofer, ''), 'UTF8'), 'hex') AS chofer_hex,
                 personal_convocado_op,
                 COALESCE(chat_cerrado, FALSE) AS chat_cerrado,
-                encode(COALESCE(chat_cerrado_por, '')::bytea, 'hex') AS chat_cerrado_por_hex,
+                encode(convert_to(COALESCE(chat_cerrado_por, ''), 'UTF8'), 'hex') AS chat_cerrado_por_hex,
                 to_char(chat_fecha_cierre, 'YYYY-MM-DD HH24:MI:SS') AS chat_fecha_cierre_str
             FROM public.eventos
             WHERE id_evento = :id_ev
@@ -306,9 +306,9 @@ def obtener_mensajes_op(id_evento: int):
         query_msjs = text("""
             SELECT 
                 id, id_evento, folio, id_empleado,
-                encode(autor_nombre::bytea, 'hex') AS autor_nombre_hex,
+                encode(convert_to(COALESCE(autor_nombre, ''), 'UTF8'), 'hex') AS autor_nombre_hex,
                 autor_rol,
-                encode(mensaje::bytea, 'hex') AS mensaje_hex,
+                encode(convert_to(COALESCE(mensaje, ''), 'UTF8'), 'hex') AS mensaje_hex,
                 tipo_mensaje, archivo_url,
                 to_char(fecha_hora, 'YYYY-MM-DD HH24:MI:SS') AS fecha_hora_str,
                 es_fijado, reacciones
@@ -655,9 +655,9 @@ async def cerrar_chat_op(id_evento: int, payload: CerrarChatPayload):
         # 1. Obtener datos de la OP
         query_op = text("""
             SELECT id_evento, folio,
-                   encode(nombre_evento::bytea, 'hex') AS nombre_evento_hex,
-                   encode(locacion::bytea, 'hex') AS locacion_hex,
-                   encode(resp_de_produccion::bytea, 'hex') AS resp_prod_hex,
+                   encode(convert_to(COALESCE(nombre_evento, ''), 'UTF8'), 'hex') AS nombre_evento_hex,
+                   encode(convert_to(COALESCE(locacion, ''), 'UTF8'), 'hex') AS locacion_hex,
+                   encode(convert_to(COALESCE(resp_de_produccion, ''), 'UTF8'), 'hex') AS resp_prod_hex,
                    fec_del_evento, hra_de_llamado,
                    COALESCE(chat_cerrado, FALSE) AS chat_cerrado
             FROM public.eventos
@@ -695,9 +695,9 @@ async def cerrar_chat_op(id_evento: int, payload: CerrarChatPayload):
         query_msjs = text("""
             SELECT 
                 id,
-                encode(autor_nombre::bytea, 'hex') AS autor_nombre_hex,
+                encode(convert_to(COALESCE(autor_nombre, ''), 'UTF8'), 'hex') AS autor_nombre_hex,
                 autor_rol,
-                encode(mensaje::bytea, 'hex') AS mensaje_hex,
+                encode(convert_to(COALESCE(mensaje, ''), 'UTF8'), 'hex') AS mensaje_hex,
                 tipo_mensaje, archivo_url,
                 to_char(fecha_hora, 'YYYY-MM-DD HH24:MI:SS') AS fecha_hora_str
             FROM public.chat_op_mensajes
